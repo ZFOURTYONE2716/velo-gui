@@ -37,6 +37,13 @@ const ST_CHARS = 112
 const ST_CHARN = 144
 const ST_RUNNING = 152
 const ST_SIZE = 160
+// inline text buffer owned by the state block: painted text must outlive the
+// caller's frame, and a frame's allocations are reclaimed at the next
+// checkpoint, so app_set_text copies here instead of storing the caller's
+// temporary UTF-16 buffer.
+const ST_TBUF = 160
+const ST_TCAP = 1024
+const ST_TSIZE = ST_SIZE + ST_TCAP
 
 // key bits shared with the ui package by convention
 const G_KEY_SHIFT = 1
@@ -56,6 +63,21 @@ dfn utf16(s: Str) -> Int:
             i = i + 1
         @store_u16(@pfrombits(@pbits(p) + len(s) * 2), 0)
         return @pbits(p)
+
+// utf16_into writes s as zero-terminated UTF-16 into dst (cap bytes) and
+// returns the code-unit count written. The state block owns dst, so the
+// painted text survives every caller frame.
+dfn utf16_into(s: Str, dst: Int, cap: Int) -> Int:
+    unsafe:
+        var n = len(s)
+        if n * 2 + 2 > cap:
+            n = (cap - 2) / 2
+        var i = 0
+        while i < n:
+            @store_u16(@pfrombits(dst + i * 2), s[i])
+            i = i + 1
+        @store_u16(@pfrombits(dst + n * 2), 0)
+        return n
 
 // sym resolves one symbol; 0 when the library or the name is missing.
 dfn sym(lib: Int, name: Str) -> Int:
@@ -201,9 +223,9 @@ dfn app_make(title: Str, w: Int, h: Int, ms: Int) -> App:
         var hwnd = @call_ptr(@pfrombits(crw), 0, cls, titleP, 13565952, 120, 120, w, h, 0, 0, hinst, 0)
         if hwnd == 0:
             return App(false, 0, 0, "CreateWindowExW failed")
-        var st = @alloc(ST_SIZE)
+        var st = @alloc(ST_TSIZE)
         q = 0
-        while q < ST_SIZE:
+        while q < ST_TSIZE:
             @store_u8(@pfrombits(@pbits(st) + q), 0)
             q = q + 1
         @store_u64(@pfrombits(@pbits(st) + ST_BEGINPAINT), bp)
@@ -212,9 +234,9 @@ dfn app_make(title: Str, w: Int, h: Int, ms: Int) -> App:
         @store_u64(@pfrombits(@pbits(st) + ST_DEFPROC), defp)
         @store_u64(@pfrombits(@pbits(st) + ST_POSTQUIT), pq)
         @store_u64(@pfrombits(@pbits(st) + ST_KILLTIMER), kt)
-        var txt = utf16("Hello from Velo")
-        @store_u64(@pfrombits(@pbits(st) + ST_TEXT), txt)
-        @store_u64(@pfrombits(@pbits(st) + ST_TLEN), 15)
+        var tn = utf16_into("Hello from Velo", @pbits(st) + ST_TBUF, ST_TCAP)
+        @store_u64(@pfrombits(@pbits(st) + ST_TEXT), @pbits(st) + ST_TBUF)
+        @store_u64(@pfrombits(@pbits(st) + ST_TLEN), tn)
         @call_ptr(@pfrombits(setl), hwnd, 0 - 21, st)
         @call_ptr(@pfrombits(show), hwnd, 5)
         @call_ptr(@pfrombits(upd), hwnd)
@@ -223,12 +245,13 @@ dfn app_make(title: Str, w: Int, h: Int, ms: Int) -> App:
         @store_u64(@pfrombits(@pbits(st) + ST_RUNNING), 1)
         return App(true, hwnd, @pbits(st), "")
 
-// app_set_text replaces the painted text.
+// app_set_text replaces the painted text. It copies into the state block's
+// own buffer, so the caller's temporary can die at the next checkpoint.
 dfn app_set_text(a: App, text: Str) -> Unit:
     unsafe:
-        var p = utf16(text)
-        @store_u64(@pfrombits(a.state + ST_TEXT), p)
-        @store_u64(@pfrombits(a.state + ST_TLEN), len(text))
+        var n = utf16_into(text, a.state + ST_TBUF, ST_TCAP)
+        @store_u64(@pfrombits(a.state + ST_TEXT), a.state + ST_TBUF)
+        @store_u64(@pfrombits(a.state + ST_TLEN), n)
 
 // app_run runs the message loop until the window closes; returns the last
 // message's wParam (0 for a normal quit).
@@ -314,3 +337,25 @@ dfn app_pump(a: App) -> Bool:
 // app_sleep waits a few milliseconds (keeps the demo loop from spinning).
 dfn app_sleep(ms: Int) -> Unit:
     @sleep_ms(ms)
+
+// ---- widgets ----
+
+// gui_hit reports whether point (mx, my) is inside the rectangle. Pure, so a
+// widget layout can be tested without opening a window.
+dfn gui_hit(mx: Int, my: Int, x: Int, y: Int, w: Int, h: Int) -> Bool:
+    return mx >= x and mx < x + w and my >= y and my < y + h
+
+// app_hover is gui_hit against the last mouse position of the window.
+dfn app_hover(a: App, x: Int, y: Int, w: Int, h: Int) -> Bool:
+    return gui_hit(app_mouse_x(a), app_mouse_y(a), x, y, w, h)
+
+// app_clicked reports a fresh left click inside the rectangle and consumes
+// it, so one press drives one widget.
+dfn app_clicked(a: App, x: Int, y: Int, w: Int, h: Int) -> Bool:
+    if (app_mouse_pressed(a) & 1) == 0 or not app_hover(a, x, y, w, h):
+        return false
+    unsafe:
+        var left = @load_u64(@pfrombits(a.state + ST_MPRESS)) & (0 - 1 - 1)
+        @store_u64(@pfrombits(a.state + ST_MPRESS), left)
+    return true
+
