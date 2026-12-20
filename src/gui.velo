@@ -1,0 +1,182 @@
+// Minimal native windowing for Velocode on Windows, pure Velo over
+// dlopen/dlsym/call_ptr: register a window class, create a window, run the
+// message loop and draw text in WM_PAINT.
+//
+//   var a = app_new("velo demo", 640, 400)
+//   if a.ok:
+//       app_set_text(a, "Hello from Velo")
+//       app_run(a)
+//
+// A callback cannot see script variables, so the per-window state lives in a
+// heap block whose address is stored with SetWindowLongPtrW(GWLP_USERDATA) -
+// the classic Win32 pattern, and the same one this package exposes.
+
+// App is a created window plus its resolved entry points.
+struct App:
+    ok: Bool
+    hwnd: Int
+    state: Int
+    err: Str
+
+// state block offsets (bytes)
+const ST_TEXT = 0
+const ST_TLEN = 8
+const ST_BEGINPAINT = 16
+const ST_ENDPAINT = 24
+const ST_TEXTOUT = 32
+const ST_DEFPROC = 40
+const ST_POSTQUIT = 48
+const ST_KILLTIMER = 56
+const ST_SIZE = 64
+
+// utf16 converts a string to a zero-terminated UTF-16 buffer (allocated).
+dfn utf16(s: Str) -> Int:
+    unsafe:
+        var n = len(s) * 2 + 2
+        var p = @alloc(n)
+        var i = 0
+        while i < len(s):
+            @store_u16(@pfrombits(@pbits(p) + i * 2), s[i])
+            i = i + 1
+        @store_u16(@pfrombits(@pbits(p) + len(s) * 2), 0)
+        return @pbits(p)
+
+// sym resolves one symbol; 0 when the library or the name is missing.
+dfn sym(lib: Int, name: Str) -> Int:
+    unsafe:
+        if @pbits(@pfrombits(lib)) == 0:
+            return 0
+        var p = @dlsym(@pfrombits(lib), name)
+        return @pbits(p)
+
+// wndproc is the window procedure: it paints the text and ends the loop.
+dfn wndproc(hwnd: Int, msg: Int, wp: Int, lp: Int) -> Int:
+    unsafe:
+        var u = @dlopen("user32.dll")
+        var gwl = sym(@pbits(u), "GetWindowLongPtrW")
+        var stp = 0
+        if gwl != 0:
+            stp = @call_ptr(@pfrombits(gwl), hwnd, 0 - 21)
+        if stp == 0:
+            var d0 = sym(@pbits(u), "DefWindowProcW")
+            return @call_ptr(@pfrombits(d0), hwnd, msg, wp, lp)
+        if msg == 15:                    // WM_PAINT
+            var ps = @alloc(80)
+            var bp = @load_u64(@pfrombits(stp + ST_BEGINPAINT))
+            var ep = @load_u64(@pfrombits(stp + ST_ENDPAINT))
+            var to = @load_u64(@pfrombits(stp + ST_TEXTOUT))
+            var tx = @load_u64(@pfrombits(stp + ST_TEXT))
+            var tl = @load_u64(@pfrombits(stp + ST_TLEN))
+            var hdc = @call_ptr(@pfrombits(bp), hwnd, ps)
+            @call_ptr(@pfrombits(to), hdc, 16, 16, @pfrombits(tx), tl)
+            @call_ptr(@pfrombits(ep), hwnd, ps)
+            @free(ps)
+            return 0
+        if msg == 2:                     // WM_DESTROY
+            var pq = @load_u64(@pfrombits(stp + ST_POSTQUIT))
+            @call_ptr(@pfrombits(pq), 0)
+            return 0
+        if msg == 275:                   // WM_TIMER (used by timed windows)
+            var kt = @load_u64(@pfrombits(stp + ST_KILLTIMER))
+            var pq2 = @load_u64(@pfrombits(stp + ST_POSTQUIT))
+            @call_ptr(@pfrombits(kt), hwnd, 1)
+            @call_ptr(@pfrombits(pq2), 0)
+            return 0
+        var dp = @load_u64(@pfrombits(stp + ST_DEFPROC))
+        return @call_ptr(@pfrombits(dp), hwnd, msg, wp, lp)
+
+// app_new registers a class and creates a visible window.
+dfn app_new(title: Str, w: Int, h: Int) -> App:
+    return app_make(title, w, h, 0)
+
+// app_new_timed is app_new plus a timer that closes the window after ms.
+dfn app_new_timed(title: Str, w: Int, h: Int, ms: Int) -> App:
+    return app_make(title, w, h, ms)
+
+dfn app_make(title: Str, w: Int, h: Int, ms: Int) -> App:
+    unsafe:
+        var u = @dlopen("user32.dll")
+        var k = @dlopen("kernel32.dll")
+        var reg = sym(@pbits(u), "RegisterClassW")
+        var crw = sym(@pbits(u), "CreateWindowExW")
+        var defp = sym(@pbits(u), "DefWindowProcW")
+        var show = sym(@pbits(u), "ShowWindow")
+        var upd = sym(@pbits(u), "UpdateWindow")
+        var loadcur = sym(@pbits(u), "LoadCursorW")
+        var getmod = sym(@pbits(k), "GetModuleHandleW")
+        var setl = sym(@pbits(u), "SetWindowLongPtrW")
+        var sett = sym(@pbits(u), "SetTimer")
+        var getm = sym(@pbits(u), "GetMessageW")
+        var trans = sym(@pbits(u), "TranslateMessage")
+        var disp = sym(@pbits(u), "DispatchMessageW")
+        var bp = sym(@pbits(u), "BeginPaint")
+        var ep = sym(@pbits(u), "EndPaint")
+        var g32 = @dlopen("gdi32.dll")
+        var to = sym(@pbits(g32), "TextOutW")
+        var pq = sym(@pbits(u), "PostQuitMessage")
+        var kt = sym(@pbits(u), "KillTimer")
+        if reg == 0 or crw == 0 or getm == 0:
+            return App(false, 0, 0, "user32.dll missing entry points")
+        var hinst = @call_ptr(@pfrombits(getmod), 0)
+        var cls = utf16("velo_window")
+        var wc = @alloc(72)
+        var q = 0
+        while q < 72:
+            @store_u8(@pfrombits(@pbits(wc) + q), 0)
+            q = q + 1
+        @store_u32(wc, 3)                 // CS_HREDRAW | CS_VREDRAW
+        @store_u64(@pfrombits(@pbits(wc) + 8), @pbits(@addr(wndproc)))
+        @store_u64(@pfrombits(@pbits(wc) + 24), hinst)
+        @store_u64(@pfrombits(@pbits(wc) + 40), @call_ptr(@pfrombits(loadcur), 0, 32512))
+        @store_u64(@pfrombits(@pbits(wc) + 48), 6)    // COLOR_WINDOW + 1
+        @store_u64(@pfrombits(@pbits(wc) + 64), cls)
+        var atom = @call_ptr(@pfrombits(reg), wc)
+        if atom == 0:
+            return App(false, 0, 0, "RegisterClassW failed")
+        var titleP = utf16(title)
+        var hwnd = @call_ptr(@pfrombits(crw), 0, cls, titleP, 13565952, 120, 120, w, h, 0, 0, hinst, 0)
+        if hwnd == 0:
+            return App(false, 0, 0, "CreateWindowExW failed")
+        var st = @alloc(ST_SIZE)
+        q = 0
+        while q < ST_SIZE:
+            @store_u8(@pfrombits(@pbits(st) + q), 0)
+            q = q + 1
+        @store_u64(@pfrombits(@pbits(st) + ST_BEGINPAINT), bp)
+        @store_u64(@pfrombits(@pbits(st) + ST_ENDPAINT), ep)
+        @store_u64(@pfrombits(@pbits(st) + ST_TEXTOUT), to)
+        @store_u64(@pfrombits(@pbits(st) + ST_DEFPROC), defp)
+        @store_u64(@pfrombits(@pbits(st) + ST_POSTQUIT), pq)
+        @store_u64(@pfrombits(@pbits(st) + ST_KILLTIMER), kt)
+        var txt = utf16("Hello from Velo")
+        @store_u64(@pfrombits(@pbits(st) + ST_TEXT), txt)
+        @store_u64(@pfrombits(@pbits(st) + ST_TLEN), 15)
+        @call_ptr(@pfrombits(setl), hwnd, 0 - 21, st)
+        @call_ptr(@pfrombits(show), hwnd, 5)
+        @call_ptr(@pfrombits(upd), hwnd)
+        if ms > 0:
+            @call_ptr(@pfrombits(sett), hwnd, 1, ms, 0)
+        return App(true, hwnd, @pbits(st), "")
+
+// app_set_text replaces the painted text.
+dfn app_set_text(a: App, text: Str) -> Unit:
+    unsafe:
+        var p = utf16(text)
+        @store_u64(@pfrombits(a.state + ST_TEXT), p)
+        @store_u64(@pfrombits(a.state + ST_TLEN), len(text))
+
+// app_run runs the message loop until the window closes; returns the last
+// message's wParam (0 for a normal quit).
+dfn app_run(a: App) -> Int:
+    unsafe:
+        var u = @dlopen("user32.dll")
+        var getm = sym(@pbits(u), "GetMessageW")
+        var trans = sym(@pbits(u), "TranslateMessage")
+        var disp = sym(@pbits(u), "DispatchMessageW")
+        var msg = @alloc(64)
+        var last = 0
+        while @call_ptr(@pfrombits(getm), msg, 0, 0, 0) > 0:
+            @call_ptr(@pfrombits(trans), msg)
+            last = @call_ptr(@pfrombits(disp), msg)
+        @free(msg)
+        return last
