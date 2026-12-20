@@ -27,7 +27,23 @@ const ST_TEXTOUT = 32
 const ST_DEFPROC = 40
 const ST_POSTQUIT = 48
 const ST_KILLTIMER = 56
-const ST_SIZE = 64
+const ST_MX = 64
+const ST_MY = 72
+const ST_MDOWN = 80
+const ST_MPRESS = 88
+const ST_KDOWN = 96
+const ST_KPRESS = 104
+const ST_CHARS = 112
+const ST_CHARN = 144
+const ST_RUNNING = 152
+const ST_SIZE = 160
+
+// key bits shared with the ui package by convention
+const G_KEY_SHIFT = 1
+const G_KEY_CTRL = 2
+const G_KEY_ALT = 4
+const G_KEY_BACKSPACE = 8
+const G_KEY_RETURN = 16
 
 // utf16 converts a string to a zero-terminated UTF-16 buffer (allocated).
 dfn utf16(s: Str) -> Int:
@@ -72,7 +88,55 @@ dfn wndproc(hwnd: Int, msg: Int, wp: Int, lp: Int) -> Int:
             @call_ptr(@pfrombits(ep), hwnd, ps)
             @free(ps)
             return 0
+        if msg == 512:                   // WM_MOUSEMOVE
+            @store_u64(@pfrombits(stp + ST_MX), lp & 65535)
+            @store_u64(@pfrombits(stp + ST_MY), (lp >> 16) & 65535)
+            return 0
+        if msg == 513 or msg == 516:      // WM_LBUTTONDOWN / WM_RBUTTONDOWN
+            var bit = 1
+            if msg == 516:
+                bit = 2
+            @store_u64(@pfrombits(stp + ST_MDOWN), @load_u64(@pfrombits(stp + ST_MDOWN)) | bit)
+            @store_u64(@pfrombits(stp + ST_MPRESS), @load_u64(@pfrombits(stp + ST_MPRESS)) | bit)
+            @store_u64(@pfrombits(stp + ST_MX), lp & 65535)
+            @store_u64(@pfrombits(stp + ST_MY), (lp >> 16) & 65535)
+            return 0
+        if msg == 514 or msg == 517:      // WM_LBUTTONUP / WM_RBUTTONUP
+            var bit2 = 1
+            if msg == 517:
+                bit2 = 2
+            @store_u64(@pfrombits(stp + ST_MDOWN), @load_u64(@pfrombits(stp + ST_MDOWN)) & (0 - 1 - bit2))
+            return 0
+        if msg == 258:                   // WM_CHAR
+            if wp >= 32 and wp < 127:
+                var n = @load_u64(@pfrombits(stp + ST_CHARN))
+                if n < 31:
+                    @store_u8(@pfrombits(stp + ST_CHARS + n), wp)
+                    @store_u64(@pfrombits(stp + ST_CHARN), n + 1)
+            return 0
+        if msg == 256 or msg == 257:      // WM_KEYDOWN / WM_KEYUP
+            var kb = 0
+            if wp == 16:
+                kb = G_KEY_SHIFT
+            if wp == 17:
+                kb = G_KEY_CTRL
+            if wp == 18:
+                kb = G_KEY_ALT
+            if wp == 8:
+                kb = G_KEY_BACKSPACE
+            if wp == 13:
+                kb = G_KEY_RETURN
+            if msg == 256:
+                @store_u64(@pfrombits(stp + ST_KDOWN), @load_u64(@pfrombits(stp + ST_KDOWN)) | kb)
+                @store_u64(@pfrombits(stp + ST_KPRESS), @load_u64(@pfrombits(stp + ST_KPRESS)) | kb)
+            else:
+                @store_u64(@pfrombits(stp + ST_KDOWN), @load_u64(@pfrombits(stp + ST_KDOWN)) & (0 - 1 - kb))
+            return 0
+        if msg == 16:                    // WM_CLOSE
+            @store_u64(@pfrombits(stp + ST_RUNNING), 0)
+            return 0
         if msg == 2:                     // WM_DESTROY
+            @store_u64(@pfrombits(stp + ST_RUNNING), 0)
             var pq = @load_u64(@pfrombits(stp + ST_POSTQUIT))
             @call_ptr(@pfrombits(pq), 0)
             return 0
@@ -156,6 +220,7 @@ dfn app_make(title: Str, w: Int, h: Int, ms: Int) -> App:
         @call_ptr(@pfrombits(upd), hwnd)
         if ms > 0:
             @call_ptr(@pfrombits(sett), hwnd, 1, ms, 0)
+        @store_u64(@pfrombits(@pbits(st) + ST_RUNNING), 1)
         return App(true, hwnd, @pbits(st), "")
 
 // app_set_text replaces the painted text.
@@ -180,3 +245,72 @@ dfn app_run(a: App) -> Int:
             last = @call_ptr(@pfrombits(disp), msg)
         @free(msg)
         return last
+
+// ---- input accessors ----
+
+dfn app_get(a: App, off: Int) -> Int:
+    unsafe:
+        return @load_u64(@pfrombits(a.state + off))
+
+// app_mouse_x / app_mouse_y are the last mouse position seen by the window.
+dfn app_mouse_x(a: App) -> Int:
+    return app_get(a, ST_MX)
+
+dfn app_mouse_y(a: App) -> Int:
+    return app_get(a, ST_MY)
+
+// app_mouse_down is the current button mask (1 left, 2 right).
+dfn app_mouse_down(a: App) -> Int:
+    return app_get(a, ST_MDOWN)
+
+// app_mouse_pressed is the buttons pressed since the last app_clear_input.
+dfn app_mouse_pressed(a: App) -> Int:
+    return app_get(a, ST_MPRESS)
+
+// app_key_down / app_key_pressed use the G_KEY_* bits.
+dfn app_key_down(a: App) -> Int:
+    return app_get(a, ST_KDOWN)
+
+dfn app_key_pressed(a: App) -> Int:
+    return app_get(a, ST_KPRESS)
+
+// app_take_text returns the characters typed since the last call.
+dfn app_take_text(a: App) -> Str:
+    var n = app_get(a, ST_CHARN)
+    var out = ""
+    var i = 0
+    unsafe:
+        while i < n:
+            out = out + str_from_bytes([@load_u8(@pfrombits(a.state + ST_CHARS + i))])
+            i = i + 1
+        @store_u64(@pfrombits(a.state + ST_CHARN), 0)
+    return out
+
+// app_clear_input resets the per-frame pressed state.
+dfn app_clear_input(a: App) -> Unit:
+    unsafe:
+        @store_u64(@pfrombits(a.state + ST_MPRESS), 0)
+        @store_u64(@pfrombits(a.state + ST_KPRESS), 0)
+
+// app_running is false once the window was closed.
+dfn app_running(a: App) -> Bool:
+    return app_get(a, ST_RUNNING) != 0
+
+// app_pump handles pending window messages; returns false when the window
+// closed.
+dfn app_pump(a: App) -> Bool:
+    unsafe:
+        var u = @dlopen("user32.dll")
+        var peek = sym(@pbits(u), "PeekMessageW")
+        var trans = sym(@pbits(u), "TranslateMessage")
+        var disp = sym(@pbits(u), "DispatchMessageW")
+        var msg = @alloc(64)
+        while @call_ptr(@pfrombits(peek), msg, 0, 0, 0, 1) > 0:
+            @call_ptr(@pfrombits(trans), msg)
+            @call_ptr(@pfrombits(disp), msg)
+        @free(msg)
+        return app_running(a)
+
+// app_sleep waits a few milliseconds (keeps the demo loop from spinning).
+dfn app_sleep(ms: Int) -> Unit:
+    @sleep_ms(ms)
