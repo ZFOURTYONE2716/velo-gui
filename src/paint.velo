@@ -436,6 +436,63 @@ dfn fb_round(fb: Fb, x: Int, y: Int, w: Int, h: Int, r: Int, c: Int) -> Unit:
         yy = yy + 1
     return
 
+// fb_stripes fills a rounded rectangle with diagonal two-tone stripes: the
+// stripe band is sw px wide every period px, shifted by phase. The
+// indeterminate progress bar uses it; coverage comes from the same
+// rounded-rect SDF as fb_round so the ends stay anti-aliased.
+dfn fb_stripes(fb: Fb, x: Int, y: Int, w: Int, h: Int, r: Int, base: Int, stripe: Int, phase: Int, period: Int, sw: Int) -> Unit:
+    if w <= 0 or h <= 0:
+        return
+    if r > w / 2:
+        r = w / 2
+    if r > h / 2:
+        r = h / 2
+    if period < 1:
+        period = 1
+    var yy = y
+    while yy < y + h:
+        var xx = x
+        while xx < x + w:
+            var cov = 255
+            if r > 0:
+                var full = false
+                if (xx >= x + r and xx < x + w - r) or (yy >= y + r and yy < y + h - r):
+                    full = true
+                if not full:
+                    var px = float(xx) + 0.5
+                    var py = float(yy) + 0.5
+                    var cx = px
+                    if cx < float(x + r):
+                        cx = float(x + r)
+                    if cx > float(x + w - r):
+                        cx = float(x + w - r)
+                    var cy = py
+                    if cy < float(y + r):
+                        cy = float(y + r)
+                    if cy > float(y + h - r):
+                        cy = float(y + h - r)
+                    var dx = px - cx
+                    var dy = py - cy
+                    var d = @sqrt(dx * dx + dy * dy) - float(r)
+                    var c2 = 0.5 - d
+                    if c2 > 1.0:
+                        c2 = 1.0
+                    if c2 <= 0.0:
+                        cov = 0
+                    else:
+                        cov = int(c2 * 255.0 + 0.5)
+            if cov > 0:
+                var m = (xx + yy + phase) % period
+                if m < 0:
+                    m = m + period
+                var c = base
+                if m < sw:
+                    c = stripe
+                fb_blend(fb, xx, yy, c, cov)
+            xx = xx + 1
+        yy = yy + 1
+    return
+
 // fb_round_ring strokes a rounded-rect outline of width bw as a true
 // annulus: the coverage is the product of the outer and inner edges, so a
 // translucent stroke composites correctly over what is below it.

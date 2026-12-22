@@ -6,7 +6,7 @@ standard library: the package talks to `user32`, `gdi32`, `kernel32` and
 `dwmapi` through Velo's own bridge (`@dlopen` / `@dlsym` / `@call_ptr`), so
 no C toolchain or native wrapper is needed.
 
-![Velocode UI showcase](docs/showcase.png)
+![Velocode UI showcase](docs/showcase.png?v=2)
 
 ## Features
 
@@ -14,7 +14,8 @@ no C toolchain or native wrapper is needed.
   awareness, resize handling and double-buffered 32-bit DIB rendering.
 - Widgets: label, live label, button, checkbox, radio group, single-line
   input, multi-line text area, list, multi-select list, dropdown, slider,
-  progress bar, tabs, spinner, tooltip and panel container.
+  progress bar (determinate, striped, steps, milestones, timed), tabs,
+  spinner, tooltip and panel container.
 - Layout: measured column/row cursors, flex boxes (grow, shrink, align,
   justify), nested panel containers with clipping, tab pages and
   margin-based anchors for responsive windows.
@@ -214,6 +215,28 @@ accessors below.
   `ui_progress_in(w, l, width, val)` - read-only 0..100 bar. Like a panel it
   is decoration and never takes clicks. `ui_progress_value`,
   `ui_progress_set`.
+- Progress styles (`ui_progress_style(w, id, style)` switches an existing
+  widget and resizes it to its natural height):
+
+  | Style | Constructor | Look |
+  | --- | --- | --- |
+  | `PG_BAR` | `ui_progress` | Rounded track with a solid accent fill. |
+  | `PG_STRIPES` | `ui_progress_indeterminate(w, x, y, width)` | Indeterminate fill with scrolling diagonal stripes. |
+  | `PG_STEPS` | `ui_progress_steps(w, x, y, width, labels, cur)` | Numbered circles joined by connectors, labels above: completed steps are accent discs with a check mark, the active step an accent ring with its number, upcoming steps outlined rings. |
+  | `PG_MILESTONE` | `ui_progress_milestones(w, x, y, width, labels, cur)` | Milestone nodes with labels below: completed nodes show a check mark, the active node an accent ring with a dot, upcoming nodes empty circles. |
+  | `PG_TIME` | `ui_progress_time(w, x, y, width, val, label, caption)` | Determinate bar with a header row (label left, accent percentage right) and a caption line with a clock icon below. |
+
+- Each style has an `_in(w, l, ...)` layout variant. `ui_progress_h(w, g)`
+  reports the natural height for the current style, label and caption, so
+  measured layouts reserve the right space.
+- `ui_progress_indeterminate` fills 50% of the track by default; move it with
+  `ui_progress_set`. Stripes animate from the clock unless
+  `ui_progress_phase(w, id, phase)` freezes them (`-1` resumes animation).
+- `ui_progress_label(w, id, text)` sets the header label above a bar,
+  `ui_progress_caption(w, id, text)` the line under a timed bar.
+- `ui_progress_step(w, id)` reads and `ui_progress_step_set(w, id, n)` moves
+  the active index of a step or milestone bar (`0..len(labels)`, clamped;
+  `len(labels)` marks every node complete).
 - `ui_pct(v)` clamps a value to 0..100.
 
 ### Tabs
@@ -399,17 +422,15 @@ velocode run tests/gui_layout_test.velo
 
 Headless tests cover clipping and panel nesting, layout and anchors, widget
 behaviour, keyboard/mouse input, text selection and clipboard, dropdowns,
-tabs, radio groups, multi-select lists, sliders, tooltips and spinners,
-styling, rendering and a golden hash across themes:
+tabs, radio groups, multi-select lists, sliders, progress styles, tooltips
+and spinners, styling, rendering and a golden hash across themes:
 
 ```text
-tests/gui_clip_test.velo      tests/gui_multilist_test.velo
-tests/gui_dropdown_test.velo  tests/gui_radio_test.velo
-tests/gui_golden_test.velo    tests/gui_render_test.velo
-tests/gui_input_test.velo     tests/gui_slider_test.velo
-tests/gui_layout_test.velo    tests/gui_style_test.velo
-tests/gui_tabs_test.velo      tests/gui_textarea_test.velo
-tests/gui_tipspin_test.velo   tests/gui_widgets_test.velo
+tests/gui_clip_test.velo      tests/gui_layout_test.velo      tests/gui_slider_test.velo
+tests/gui_dropdown_test.velo  tests/gui_multilist_test.velo   tests/gui_style_test.velo
+tests/gui_golden_test.velo    tests/gui_progress_test.velo    tests/gui_tabs_test.velo
+tests/gui_input_test.velo     tests/gui_radio_test.velo       tests/gui_textarea_test.velo
+tests/gui_render_test.velo    tests/gui_tipspin_test.velo     tests/gui_widgets_test.velo
 ```
 
 Real-window tests open an actual Win32 window and read pixels back from the

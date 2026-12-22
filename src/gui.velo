@@ -432,6 +432,13 @@ dfn ui_slider(w: Window, x: Int, y: Int, width: Int, val: Int, cb: Ptr) -> Int:
 dfn ui_slider_in(w: Window, l: Layout, width: Int, val: Int, cb: Ptr) -> Int:
     return ui_put(w, l, ui_slider(w, l.x, l.y, width, val, cb))
 
+// progress styles (ui_progress_style and the constructors below)
+const PG_BAR = 0        // determinate track + fill (default)
+const PG_STRIPES = 1    // indeterminate striped fill
+const PG_STEPS = 2      // numbered steps with check marks, labels above
+const PG_MILESTONE = 3  // milestone nodes with labels below
+const PG_TIME = 4       // determinate bar with label, percentage and caption
+
 // ui_progress is a read-only 0..100 bar. Like a panel it is decoration: it
 // is never hit-tested, so it never steals a click from a control on top.
 dfn ui_progress(w: Window, x: Int, y: Int, width: Int, val: Int) -> Int:
@@ -442,6 +449,88 @@ dfn ui_progress(w: Window, x: Int, y: Int, width: Int, val: Int) -> Int:
 
 dfn ui_progress_in(w: Window, l: Layout, width: Int, val: Int) -> Int:
     return ui_put(w, l, ui_progress(w, l.x, l.y, width, val))
+
+// ui_progress_h is the natural height of a progress widget for its style,
+// header label and caption.
+dfn ui_progress_h(w: Window, g: Widget) -> Int:
+    var barH = win_scale(w.win, 12)
+    if g.pstyle == PG_STEPS or g.pstyle == PG_MILESTONE:
+        var d = win_scale(w.win, 28)
+        return w.st.fontH + 8 + d + 4
+    var h = barH
+    if len(g.text) > 0:
+        h = h + w.st.fontH + 6
+    if g.pstyle == PG_TIME and len(g.value) > 0:
+        h = h + w.st.fontH + 6
+    return h
+
+// ui_progress_indeterminate is a striped activity bar without a specific
+// value. The fill spans sel percent (50 by default) and its stripes scroll
+// unless ui_progress_phase freezes the phase.
+dfn ui_progress_indeterminate(w: Window, x: Int, y: Int, width: Int) -> Int:
+    var id = ui_next_id(w)
+    var g = wg_new(id, WK_PROGRESS, "", x, y, width, win_scale(w.win, 12))
+    g.sel = 50
+    g.pstyle = PG_STRIPES
+    g.pphase = 0 - 1
+    return ui_add(w, g)
+
+dfn ui_progress_indeterminate_in(w: Window, l: Layout, width: Int) -> Int:
+    return ui_put(w, l, ui_progress_indeterminate(w, l.x, l.y, width))
+
+// ui_progress_steps is a step progress bar: numbered nodes joined by lines
+// with their labels above. Nodes before cur are complete (accent disc with a
+// check mark), node cur is active (accent ring and number), the rest are
+// upcoming. cur == len(labels) marks every node complete.
+dfn ui_progress_steps(w: Window, x: Int, y: Int, width: Int, labels: [Str], cur: Int) -> Int:
+    var id = ui_next_id(w)
+    var g = wg_new(id, WK_PROGRESS, "", x, y, width, win_scale(w.win, 12))
+    g.items = labels
+    g.pstyle = PG_STEPS
+    g.pcur = cur
+    if g.pcur < 0:
+        g.pcur = 0
+    if g.pcur > len(labels):
+        g.pcur = len(labels)
+    g.h = ui_progress_h(w, g)
+    return ui_add(w, g)
+
+dfn ui_progress_steps_in(w: Window, l: Layout, width: Int, labels: [Str], cur: Int) -> Int:
+    return ui_put(w, l, ui_progress_steps(w, l.x, l.y, width, labels, cur))
+
+// ui_progress_milestones is a milestone bar: nodes joined by lines with the
+// labels below. Completed nodes show a check mark, the current one an accent
+// ring with a dot, the rest are empty.
+dfn ui_progress_milestones(w: Window, x: Int, y: Int, width: Int, labels: [Str], cur: Int) -> Int:
+    var id = ui_next_id(w)
+    var g = wg_new(id, WK_PROGRESS, "", x, y, width, win_scale(w.win, 12))
+    g.items = labels
+    g.pstyle = PG_MILESTONE
+    g.pcur = cur
+    if g.pcur < 0:
+        g.pcur = 0
+    if g.pcur > len(labels):
+        g.pcur = len(labels)
+    g.h = ui_progress_h(w, g)
+    return ui_add(w, g)
+
+dfn ui_progress_milestones_in(w: Window, l: Layout, width: Int, labels: [Str], cur: Int) -> Int:
+    return ui_put(w, l, ui_progress_milestones(w, l.x, l.y, width, labels, cur))
+
+// ui_progress_time is a determinate bar with a header (label and percentage)
+// and a caption below the bar, used with a clock icon for an estimate such
+// as "30 sec left".
+dfn ui_progress_time(w: Window, x: Int, y: Int, width: Int, val: Int, label: Str, caption: Str) -> Int:
+    var id = ui_next_id(w)
+    var g = wg_new(id, WK_PROGRESS, label, x, y, width, win_scale(w.win, 12))
+    g.sel = ui_pct(val)
+    g.pstyle = PG_TIME
+    g.value = caption
+    g.h = ui_progress_h(w, g)
+    return ui_add(w, g)
+
+dfn ui_progress_time_in(w: Window, l: Layout, width: Int, val: Int, label: Str, caption: Str) -> Int:
+    return ui_put(w, l, ui_progress_time(w, l.x, l.y, width, val, label, caption))
 
 // ui_pct clamps a percentage to 0..100 (the shared range of slider and
 // progress values).
@@ -484,6 +573,53 @@ dfn ui_progress_value(w: Window, id: Int) -> Int:
 
 dfn ui_progress_set(w: Window, id: Int, v: Int) -> Unit:
     ui_find(w, id).sel = ui_pct(v)
+    win_invalidate(w.win)
+    return
+
+// ui_progress_style switches the progress variant and resizes the widget to
+// its natural height. Set it before ui_put so a layout measures the new size.
+dfn ui_progress_style(w: Window, id: Int, style: Int) -> Int:
+    var g = ui_find(w, id)
+    g.pstyle = style
+    g.h = ui_progress_h(w, g)
+    win_invalidate(w.win)
+    return id
+
+// ui_progress_label sets the header label drawn above the bar (left side).
+// Determinate and timed bars draw the percentage on the right.
+dfn ui_progress_label(w: Window, id: Int, text: Str) -> Int:
+    var g = ui_find(w, id)
+    g.text = text
+    g.h = ui_progress_h(w, g)
+    win_invalidate(w.win)
+    return id
+
+// ui_progress_caption sets the line under a timed bar (drawn with a clock).
+dfn ui_progress_caption(w: Window, id: Int, text: Str) -> Int:
+    var g = ui_find(w, id)
+    g.value = text
+    g.h = ui_progress_h(w, g)
+    win_invalidate(w.win)
+    return id
+
+// ui_progress_phase freezes the indeterminate stripe phase; -1 animates.
+dfn ui_progress_phase(w: Window, id: Int, phase: Int) -> Int:
+    ui_find(w, id).pphase = phase
+    win_invalidate(w.win)
+    return id
+
+// ui_progress_step is the active index of a step or milestone bar.
+dfn ui_progress_step(w: Window, id: Int) -> Int:
+    return ui_find(w, id).pcur
+
+// ui_progress_step_set moves the active index (clamped to 0..len(labels)).
+dfn ui_progress_step_set(w: Window, id: Int, n: Int) -> Unit:
+    var g = ui_find(w, id)
+    if n < 0:
+        n = 0
+    if n > len(g.items):
+        n = len(g.items)
+    g.pcur = n
     win_invalidate(w.win)
     return
 
@@ -2317,17 +2453,180 @@ dfn ui_draw_slider(w: Window, g: Widget) -> Unit:
     fb_circle(w.fb, cx, cy, r - 5, tc)
     return
 
-// ui_draw_progress paints a read-only 0..100 bar: a track with a fill.
+// ui_draw_progress_header paints the header row of a bar: the label on the
+// left and, when pct is non-zero, the percentage in the accent color on the
+// right.
+dfn ui_draw_progress_header(w: Window, g: Widget, pct: Int) -> Unit:
+    var st = w.st
+    var labelW = g.w
+    if pct != 0:
+        var ptxt = str(g.sel) + "%"
+        var pw = fb_text_width(w.fb, ptxt, 0)
+        fb_text_in(w.fb, g.x, g.y, g.w, st.fontH + 4, ptxt, wg_fg(g, st.accent), 0, 2)
+        labelW = g.w - pw - 8
+        if labelW < 0:
+            labelW = 0
+    if len(g.text) > 0 and labelW > 0:
+        fb_clip_push(w.fb, g.x, g.y, labelW, st.fontH + 4)
+        fb_text(w.fb, g.x, g.y, g.text, wg_fg(g, st.muted), 0)
+        fb_clip_pop(w.fb)
+    return
+
+// ui_draw_progress_caption paints the timed bar's caption row: a small
+// clock icon followed by the caption text.
+dfn ui_draw_progress_caption(w: Window, g: Widget, y: Int) -> Unit:
+    var st = w.st
+    var r = win_scale(w.win, 5)
+    if r < 4:
+        r = 4
+    var cy = y + st.fontH / 2
+    var cx = g.x + r
+    var c = wg_fg(g, st.muted)
+    fb_ring(w.fb, cx, cy, r - 1, 1, c)
+    fb_line(w.fb, cx, cy, cx, cy - r + 2, c)
+    fb_line(w.fb, cx, cy, cx + r - 2, cy, c)
+    fb_text(w.fb, g.x + r * 2 + 6, y, g.value, c, 0)
+    return
+
+// ui_draw_progress_check paints a check mark centered on a node.
+dfn ui_draw_progress_check(w: Window, cx: Int, cy: Int, r: Int, c: Int) -> Unit:
+    var th = r / 8
+    if th < 2:
+        th = 2
+    var x1 = cx - r * 45 / 100
+    var y1 = cy + r * 2 / 100
+    var x2 = cx - r * 12 / 100
+    var y2 = cy + r * 34 / 100
+    var x3 = cx + r * 42 / 100
+    var y3 = cy - r * 30 / 100
+    var t = 0
+    while t < th:
+        fb_line(w.fb, x1, y1 + t, x2, y2 + t, c)
+        fb_line(w.fb, x2, y2 + t, x3, y3 + t, c)
+        t = t + 1
+    return
+
+// ui_draw_progress_nodes paints the step (labels above) and milestone
+// (labels below) variants: nodes spread across the width, joined by lines;
+// completed nodes are checked accent discs, the active node is outlined in
+// accent, upcoming nodes are empty outlined discs.
+dfn ui_draw_progress_nodes(w: Window, g: Widget) -> Unit:
+    var st = w.st
+    var n = len(g.items)
+    if n <= 0:
+        return
+    var d = win_scale(w.win, 28)
+    var r = d / 2
+    var milestone = 0
+    if g.pstyle == PG_MILESTONE:
+        milestone = 1
+    var cy = g.y + r
+    var labelY = g.y + d + 8
+    if milestone == 0:
+        cy = g.y + st.fontH + 8 + r
+        labelY = g.y
+    var cur = g.pcur
+    // inset the first and last node by half their label width so the edge
+    // labels stay inside the widget
+    var insetL = r
+    var tw0 = fb_text_width(w.fb, g.items[0], 0)
+    if tw0 / 2 > insetL:
+        insetL = tw0 / 2
+    var insetR = r
+    var twN = fb_text_width(w.fb, g.items[n - 1], 0)
+    if twN / 2 > insetR:
+        insetR = twN / 2
+    var x0 = g.x + insetL
+    var x1 = g.x + g.w - insetR
+    if x1 < x0:
+        x1 = x0
+    var th = win_scale(w.win, 2)
+    if th < 1:
+        th = 1
+    var ringW = win_scale(w.win, 2)
+    if ringW < 1:
+        ringW = 1
+    var i = 0
+    while i < n - 1:
+        var cxa = x0 + (x1 - x0) * i / (n - 1)
+        var cxb = x0 + (x1 - x0) * (i + 1) / (n - 1)
+        var lx0 = cxa + r
+        var lx1 = cxb - r
+        if lx1 > lx0:
+            var lc = wg_border(g, st.border)
+            if i < cur:
+                lc = wg_bg(g, st.accent)
+            fb_round(w.fb, lx0, cy - th / 2, lx1 - lx0, th, th / 2, lc)
+        i = i + 1
+    i = 0
+    while i < n:
+        var cx = g.x + g.w / 2
+        if n > 1:
+            cx = x0 + (x1 - x0) * i / (n - 1)
+        var labelC = wg_fg(g, st.muted)
+        if i < cur:
+            fb_circle(w.fb, cx, cy, r, wg_bg(g, st.accent))
+            ui_draw_progress_check(w, cx, cy, r, st.accentText)
+            labelC = wg_fg(g, st.text)
+        else:
+            var fill = wg_bg(g, st.surface)
+            fb_circle(w.fb, cx, cy, r, fill)
+            if i == cur:
+                fb_ring(w.fb, cx, cy, r - ringW / 2, ringW, wg_bg(g, st.accent))
+                if milestone != 0:
+                    fb_circle(w.fb, cx, cy, r * 35 / 100, wg_bg(g, st.accent))
+                else:
+                    var num = str(i + 1)
+                    var nw = fb_text_width(w.fb, num, 0)
+                    fb_text(w.fb, cx - nw / 2, cy - st.fontH / 2, num, wg_fg(g, st.accent), 0)
+                labelC = wg_fg(g, st.text)
+            else:
+                fb_ring(w.fb, cx, cy, r - ringW / 2, ringW, wg_border(g, st.border))
+                if milestone == 0:
+                    var num2 = str(i + 1)
+                    var nw2 = fb_text_width(w.fb, num2, 0)
+                    fb_text(w.fb, cx - nw2 / 2, cy - st.fontH / 2, num2, wg_fg(g, st.muted), 0)
+        var tw = fb_text_width(w.fb, g.items[i], 0)
+        fb_text(w.fb, cx - tw / 2, labelY, g.items[i], labelC, 0)
+        i = i + 1
+    return
+
+// ui_draw_progress paints a read-only progress widget. The style selects
+// the variant: a plain determinate bar (default), an indeterminate striped
+// bar, numbered steps, milestones, or a timed bar with a caption.
 dfn ui_draw_progress(w: Window, g: Widget) -> Unit:
+    if g.pstyle == PG_STEPS or g.pstyle == PG_MILESTONE:
+        ui_draw_progress_nodes(w, g)
+        return
     var st = w.st
     var th = win_scale(w.win, 6)
     if th < 2:
         th = 2
+    var barH = win_scale(w.win, 12)
+    var headerH = 0
+    if len(g.text) > 0:
+        headerH = st.fontH + 6
     var y = g.y + (g.h - th) / 2
+    if g.pstyle != PG_BAR or headerH > 0:
+        y = g.y + headerH + (barH - th) / 2
+    if headerH > 0:
+        var pct = 1
+        if g.pstyle == PG_STRIPES:
+            pct = 0
+        ui_draw_progress_header(w, g, pct)
     fb_round(w.fb, g.x, y, g.w, th, th / 2, wg_border(g, st.border))
     var fw = g.w * g.sel / 100
     if fw > 0:
-        fb_round(w.fb, g.x, y, fw, th, th / 2, wg_bg(g, st.accent))
+        if g.pstyle == PG_STRIPES:
+            var phase = g.pphase
+            if phase < 0:
+                phase = ((@time_ns() / 1000000) / 40) % 16
+            var ac = wg_bg(g, st.accent)
+            fb_stripes(w.fb, g.x, y, fw, th, th / 2, ac, col_lighten(ac, 35), phase, 16, 6)
+        else:
+            fb_round(w.fb, g.x, y, fw, th, th / 2, wg_bg(g, st.accent))
+    if g.pstyle == PG_TIME and len(g.value) > 0:
+        ui_draw_progress_caption(w, g, g.y + headerH + barH + 2)
     return
 
 dfn ui_draw_list(w: Window, g: Widget) -> Unit:

@@ -24,7 +24,7 @@ dfn on_click(id: Int, user: Ptr) -> Unit:
         @store_u64(user, @load_u64(user) + 1)
     return
 
-var w = ui_window("Velocode UI Showcase", 880, 680)
+var w = ui_window("Velocode UI Showcase", 880, 890)
 ui_theme(w, "dark")
 ui_user(w, clicks)
 
@@ -79,7 +79,7 @@ ui_anchor(w, mlist, AN_STRETCH, AN_FIXED)
 
 // --- right bottom: clipping + styling in action ---
 var live = ui_panel_box(w, "Nested clipping", 452, 332, 412, 330)
-ui_anchor(w, live.parent, AN_STRETCH, AN_STRETCH)
+ui_anchor(w, live.parent, AN_STRETCH, AN_FIXED)
 ui_label_in(w, live, "The inner card clips its child:")
 var inner = ui_panel_box_in(w, live, "Inner card", 160, 90)
 [unlock-memory-partial]:
@@ -118,6 +118,19 @@ ui_put(w, fbl, ui_button(w, "A", fbl.x, fbl.y, ui_cb_none()))
 ui_put_grow(w, fbl, ui_button(w, "Grows with the window", fbl.x, fbl.y, ui_cb_none()), 1)
 
 ui_label_in(w, live, "Esc or the X closes the window.")
+
+// --- bottom: the five progress bar styles ---
+var prog = ui_panel_box(w, "Progress styles", 16, 680, 848, 190)
+ui_anchor(w, prog.parent, AN_STRETCH, AN_STRETCH)
+var pg1 = ui_col(prog.x, prog.y, 10)
+ui_put(w, pg1, ui_progress_steps(w, pg1.x, pg1.y, 380, ["Checkout", "Shipping", "Payment", "Confirm"], 1))
+ui_put(w, pg1, ui_progress_label(w, ui_progress(w, pg1.x, pg1.y, 380, 50), "Your Progress..."))
+var indet = ui_progress_indeterminate(w, pg1.x, pg1.y, 380)
+ui_progress_label(w, indet, "Your Progress...")
+ui_put(w, pg1, indet)
+var pg2 = ui_col(prog.x + 420, prog.y, 10)
+ui_put(w, pg2, ui_progress_milestones(w, pg2.x, pg2.y, 380, ["Customer", "Shipping", "Payment", "Confirm", "Success"], 2))
+ui_put(w, pg2, ui_progress_time(w, pg2.x, pg2.y, 380, 50, "Updating...", "30 sec left"))
 
 ui_run(w)
 var n = 0

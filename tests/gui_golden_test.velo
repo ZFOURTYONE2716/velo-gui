@@ -31,7 +31,7 @@ dfn hash_fb(fb: Fb) -> Int:
     return h
 
 dfn render(theme: Str, clicks: Ptr) -> Int:
-    var w = ui_window_offscreen(520, 360)
+    var w = ui_window_offscreen(520, 570)
     ui_theme(w, theme)
     ui_user(w, clicks)
     ui_panel(w, "Controls", 16, 12, 488, 128)
@@ -52,8 +52,20 @@ dfn render(theme: Str, clicks: Ptr) -> Int:
     ui_label(w, "Theme: " + theme, 360, 204)
     ui_slider(w, 32, 328, 220, 40, ui_cb_none())
     ui_progress(w, 264, 328, 224, 65)
+    var pp = ui_panel_box(w, "Progress", 16, 372, 488, 182)
+    var gc1 = ui_col(pp.x, pp.y, 10)
+    ui_put(w, gc1, ui_progress_steps(w, gc1.x, gc1.y, 220, ["Checkout", "Shipping", "Payment"], 1))
+    ui_put(w, gc1, ui_progress_label(w, ui_progress(w, gc1.x, gc1.y, 220, 40), "Progress"))
+    var gind = ui_progress_indeterminate(w, gc1.x, gc1.y, 220)
+    ui_progress_label(w, gind, "Working")
+    ui_progress_phase(w, gind, 0)
+    ui_put(w, gc1, gind)
+    var gc2 = ui_col(pp.x + 240, pp.y, 10)
+    ui_put(w, gc2, ui_progress_milestones(w, gc2.x, gc2.y, 220, ["One", "Two", "Three"], 1))
+    ui_put(w, gc2, ui_progress_time(w, gc2.x, gc2.y, 220, 60, "Updating...", "30 sec left"))
     // no focused input: its caret blinks on a clock and would make the
-    // hash depend on when the test ran
+    // hash depend on when the test ran; the indeterminate stripes have a
+    // frozen phase for the same reason
     ui_frame(w)
     return hash_fb(w.fb)
 
