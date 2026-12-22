@@ -1,0 +1,60 @@
+// Real-window test: opens a window, paints one frame and reads the pixels
+// back from the window DC. Proves the whole chain (HWND -> message loop ->
+// DIB -> BitBlt) without needing a human to look at it.
+import "pkg:gui"
+import "std:test"
+
+var w = ui_window("gui window test", 400, 300)
+assert_true(ui_ok(w), "window created")
+ui_theme(w, "dark")
+var st = ui_style_get(w)
+[unlock-memory-partial]:
+    ui_button(w, "Click me", 20, 20, ui_cb_none())
+ui_frame(w)
+
+var dc = 0
+var corner = 0
+var body = 0
+var outside = 0
+[unlock-memory-partial]:
+    dc = @call_ptr(win_sym("user32.dll", "GetDC"), w.win.hwnd)
+    corner = @call_ptr(win_sym("gdi32.dll", "GetPixel"), dc, 2, 2)
+    body = @call_ptr(win_sym("gdi32.dll", "GetPixel"), dc, 20 + st.pad + 2, 20 + st.btnH / 2)
+    outside = @call_ptr(win_sym("gdi32.dll", "GetPixel"), dc, 350, 250)
+    @call_ptr(win_sym("user32.dll", "ReleaseDC"), w.win.hwnd, dc)
+
+// COLORREF is 0x00BBGGRR; compare the channel set, not the packing.
+var bgRef = col_r(st.bg) | (col_g(st.bg) << 8) | (col_b(st.bg) << 16)
+assert_eq_int(corner, bgRef, "client corner is the theme background")
+assert_true(body != bgRef, "button body painted in the window")
+assert_eq_int(outside, bgRef, "empty area is the theme background")
+
+// A resize must follow the window: the framebuffer grows with the client
+// area and the new region is painted. Before the fix WM_SIZE never reached
+// the message pump and the grown area kept stale frames.
+[unlock-memory-partial]:
+    @call_ptr(win_sym("user32.dll", "SetWindowPos"), w.win.hwnd, 0, 50, 50, 700, 500, 4)
+var k = 0
+while k < 5:
+    win_poll(w.win)
+    if w.fb.w != w.win.width or w.fb.h != w.win.height:
+        ui_resize(w, w.win.width, w.win.height)
+    ui_frame(w)
+    k = k + 1
+assert_true(w.win.width > 400, "the window grew")
+assert_eq_int(w.fb.w, w.win.width, "framebuffer followed the window width")
+assert_eq_int(w.fb.h, w.win.height, "framebuffer followed the window height")
+var dc2 = 0
+var corner2 = 0
+[unlock-memory-partial]:
+    dc2 = @call_ptr(win_sym("user32.dll", "GetDC"), w.win.hwnd)
+    corner2 = @call_ptr(win_sym("gdi32.dll", "GetPixel"), dc2, w.win.width - 10, w.win.height - 10)
+    @call_ptr(win_sym("user32.dll", "ReleaseDC"), w.win.hwnd, dc2)
+assert_eq_int(corner2, bgRef, "the grown area is painted with the theme background")
+
+// Closing the window ends the run loop promptly.
+[unlock-memory-partial]:
+    @call_ptr(win_sym("user32.dll", "PostMessageA"), w.win.hwnd, 16, 0, 0)
+var code = ui_run_timed(w, 5000)
+assert_eq_int(code, 0, "run loop exits on close")
+println("gui_window_test: ok")

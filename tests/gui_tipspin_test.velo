@@ -1,0 +1,68 @@
+// Tooltip and spinner test, fully headless: the tooltip waits for the delay,
+// escapes its panel's clip, follows the mouse away; the spinner rotates its
+// dot phase and never takes clicks.
+import "pkg:gui"
+import "std:test"
+
+// counts pixels in a rect that differ from the window background
+dfn count_nonbg(fb: Fb, base: Int, x0: Int, y0: Int, x1: Int, y1: Int) -> Int:
+    var n = 0
+    var y = y0
+    while y < y1:
+        var x = x0
+        while x < x1:
+            if fb_get(fb, x, y) != base:
+                n = n + 1
+            x = x + 1
+        y = y + 1
+    return n
+
+var w = ui_window_offscreen(400, 300)
+ui_theme(w, "dark")
+var st = ui_style_get(w)
+
+// --- spinner ---
+var sp = ui_spinner(w, 100, 40, 40)
+ui_spinner_phase(w, sp, 0)
+ui_frame(w)
+var cx = 120
+var cy = 60
+var r = 18
+assert_eq_int(fb_get(w.fb, cx, cy - r), st.accent, "the top dot is the accent at phase 0")
+assert_eq_int(fb_get(w.fb, cx, cy), st.bg, "the spinner's center is empty")
+assert_eq_int(ui_hit_at(w, cx, cy - r), 0, "the spinner never takes clicks")
+ui_spinner_phase(w, sp, 4)
+ui_frame(w)
+assert_true(fb_get(w.fb, cx, cy - r) != st.accent, "the phase dims the top dot")
+
+// --- tooltip ---
+var pnl = ui_panel(w, "P", 20, 100, 300, 50)
+var body = ui_panel_body(w, pnl)
+var b = ui_button_in(w, body, "Hover me", ui_cb_none())
+ui_tooltip(w, b, "A helpful hint")
+ui_move(w, body.x + 10, 140)
+ui_frame(w)
+var before = count_nonbg(w.fb, st.bg, 40, 155, 300, 180)
+assert_eq_int(before, 0, "no tooltip before the delay")
+// pretend the mouse rested there: the delay is measured from hoverStart
+w.hoverStart = w.hoverStart - TOOLTIP_DELAY - 100
+ui_frame(w)
+var after = count_nonbg(w.fb, st.bg, 40, 155, 300, 180)
+assert_true(after > 0, "tooltip appears after the delay")
+// it was drawn below the panel's bottom edge (y = 150): the bubble is not
+// clipped by the panel
+assert_true(fb_get(w.fb, 60, 170) != st.bg, "the bubble escapes the panel clip")
+// moving away removes it
+ui_move(w, 380, 20)
+ui_frame(w)
+assert_eq_int(count_nonbg(w.fb, st.bg, 40, 155, 300, 180), 0, "tooltip disappears on leave")
+
+// a widget without a tooltip stays silent
+var nb = ui_button(w, "No tip", 20, 220, ui_cb_none())
+ui_move(w, 30, 230)
+ui_frame(w)
+w.hoverStart = w.hoverStart - TOOLTIP_DELAY - 100
+ui_frame(w)
+assert_eq_int(count_nonbg(w.fb, st.bg, 20, 260, 300, 285), 0, "no tip, no bubble")
+
+println("gui_tipspin_test: ok")

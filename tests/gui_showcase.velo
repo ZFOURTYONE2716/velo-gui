@@ -1,0 +1,126 @@
+[GUI-APP]
+// Interactive showcase: click around, type, drag the slider, open the
+// dropdown. Close with Esc or the window's X.
+//
+// [GUI-APP] on the first line asks the linker for the Windows GUI subsystem,
+// so a built exe opens no console window. For debugging, remove that line:
+// the program then gets a console and print/println show up.
+//
+//   velocode run tests/gui_showcase.velo
+//
+// or build a standalone exe:
+//
+//   velocode build tests/gui_showcase.velo -o build/gui_showcase.exe
+import "pkg:gui"
+
+// Callback state lives in a heap cell handed to the window as the user
+// pointer (Velo has no closures to capture it).
+var clicks = @alloc(8)
+[unlock-memory-partial]:
+    @store_u64(clicks, 0)
+
+dfn on_click(id: Int, user: Ptr) -> Unit:
+    [unlock-memory-partial]:
+        @store_u64(user, @load_u64(user) + 1)
+    return
+
+var w = ui_window("Velocode UI Showcase", 880, 680)
+ui_theme(w, "dark")
+ui_user(w, clicks)
+
+// --- left: every widget, laid out by a panel body ---
+// The right cards stretch with the window; the form on the left keeps its
+// natural size (a resized window clips it at the edge rather than squashing
+// the widgets).
+var left = ui_panel_box(w, "Controls", 16, 16, 420, 648)
+ui_label_in(w, left, "Velocode UI - native Win32/GDI, pure Velo")
+ui_input_in(w, left, "Type here", 360)
+var cm = 0
+[unlock-memory-partial]:
+    cm = ui_button_in(w, left, "Click me", @addr(on_click))
+ui_tooltip(w, cm, "Counts every click")
+ui_put(w, left, ui_label_int(w, "Clicks: ", left.x, left.y, clicks))
+ui_check_in(w, left, "Enable updates", ui_cb_none())
+ui_radio_in(w, left, "Fast", 1, ui_cb_none())
+ui_radio_in(w, left, "Accurate", 1, ui_cb_none())
+ui_radio_in(w, left, "Balanced", 1, ui_cb_none())
+ui_dropdown_in(w, left, ["Compact", "Comfortable", "Spacious"], 360, ui_cb_none())
+ui_slider_in(w, left, 360, 40, ui_cb_none())
+// a spinner and a progress bar side by side, centered in a flex row so the
+// dots sit on the bar's line instead of hanging below it
+var rbox = ui_box_in(w, left, 324, 30, 1, 10)
+ui_box_align(w, rbox, AL_CENTER)
+var rl = ui_box_body(w, rbox)
+ui_put(w, rl, ui_spinner(w, rl.x, rl.y, 20))
+ui_put(w, rl, ui_progress(w, rl.x, rl.y, 280, 65))
+ui_textarea_in(w, left, "A text area:\nlong lines wrap,\nEnter adds a line.", 360, 96)
+
+// tabs: each page is a box, only the active page's widgets are shown
+var tabs = ui_tabs_in(w, left, ["General", "Advanced"], 360, 130, ui_cb_none())
+var tp0 = ui_tabs_page(w, tabs, 0)
+var tb0 = ui_box_body(w, tp0)
+ui_check_in(w, tb0, "Remember settings", ui_cb_none())
+[unlock-memory-partial]:
+    ui_button_in(w, tb0, "Apply", @addr(on_click))
+var tp1 = ui_tabs_page(w, tabs, 1)
+var tb1 = ui_box_body(w, tp1)
+ui_label_in(w, tb1, "Second page")
+ui_slider_in(w, tb1, 320, 30, ui_cb_none())
+
+// --- right top: a list ---
+var items = ui_panel_box(w, "Items", 452, 16, 412, 300)
+ui_anchor(w, items.parent, AN_STRETCH, AN_FIXED)
+var lst = ui_list_in(w, items, ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"], 380, 100)
+ui_anchor(w, lst, AN_STRETCH, AN_FIXED)
+// multi-select: Ctrl+click toggles, Shift+click extends, Space toggles
+ui_label_in(w, items, "Multi-select:")
+var mlist = ui_multilist_in(w, items, ["one", "two", "three", "four", "five"], 380, 108, ui_cb_none())
+ui_anchor(w, mlist, AN_STRETCH, AN_FIXED)
+
+// --- right bottom: clipping + styling in action ---
+var live = ui_panel_box(w, "Nested clipping", 452, 332, 412, 330)
+ui_anchor(w, live.parent, AN_STRETCH, AN_STRETCH)
+ui_label_in(w, live, "The inner card clips its child:")
+var inner = ui_panel_box_in(w, live, "Inner card", 160, 90)
+[unlock-memory-partial]:
+    ui_button_in(w, inner, "Wide button that overhangs", @addr(on_click))
+ui_spacer(live, 8)
+
+// styling: width, height, radius, position and colors per widget.
+// A styled widget is placed with ui_put after the setters, so the layout
+// advances by its final size.
+var pill = ui_label(w, "STYLED", live.x, live.y)
+ui_size(w, pill, 92, 28)
+ui_bg(w, pill, col_css("#5b8cff"))
+ui_fg(w, pill, col_css("#ffffff"))
+ui_radius(w, pill, 14)
+ui_put(w, live, pill)
+
+// a Look is a reusable style: set it once, apply it to any widget.
+// Colors take CSS hex strings, and opacity fades fill, border and text.
+var look = look_new()
+look.w = 190
+look.h = 40
+look.radius = 20
+look.bg = col_css("#9b59b6")
+look.fg = col_css("#ffffff")
+look.opa = 70
+var lookBtn = ui_button(w, "Look class", live.x, live.y, ui_cb_none())
+ui_look(w, lookBtn, look)
+ui_put(w, live, lookBtn)
+
+// a flex row: the second button grows to fill whatever width the row has,
+// so resizing the window widens it live
+var fbx = ui_box_in(w, live, 380, 40, 1, 8)
+ui_fill(w, fbx)
+var fbl = ui_box_body(w, fbx)
+ui_put(w, fbl, ui_button(w, "A", fbl.x, fbl.y, ui_cb_none()))
+ui_put_grow(w, fbl, ui_button(w, "Grows with the window", fbl.x, fbl.y, ui_cb_none()), 1)
+
+ui_label_in(w, live, "Esc or the X closes the window.")
+
+ui_run(w)
+var n = 0
+[unlock-memory-partial]:
+    n = @load_u64(clicks)
+println("showcase closed, clicks=" + str(n))

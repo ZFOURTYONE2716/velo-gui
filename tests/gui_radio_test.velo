@@ -1,0 +1,123 @@
+// Radio group test, fully headless: exclusivity inside a group, independent
+// groups, click/keyboard selection, programmatic set, the painted dot, and
+// the cursor kind the ui layer derives from what is under the mouse.
+import "pkg:gui"
+import "std:test"
+
+var fires = @alloc(8)
+[unlock-memory-partial]:
+    @store_u64(fires, 0)
+
+dfn on_pick(id: Int, user: Ptr) -> Unit:
+    [unlock-memory-partial]:
+        @store_u64(user, @load_u64(user) + 1)
+    return
+
+dfn load(cell: Ptr) -> Int:
+    var v = 0
+    [unlock-memory-partial]:
+        v = @load_u64(cell)
+    return v
+
+var w = ui_window_offscreen(440, 320)
+ui_theme(w, "dark")
+ui_user(w, fires)
+
+var ra = 0
+var rb = 0
+var rc = 0
+var rd = 0
+[unlock-memory-partial]:
+    ra = ui_radio(w, "Alpha", 20, 20, 1, @addr(on_pick))
+    rb = ui_radio(w, "Beta", 20, 48, 1, @addr(on_pick))
+    rc = ui_radio(w, "Gamma", 20, 76, 1, @addr(on_pick))
+    rd = ui_radio(w, "Other group", 20, 104, 2, @addr(on_pick))
+var lbl = ui_label(w, "A label", 20, 140)
+var inp = ui_input(w, "", 20, 170, 200)
+var btn = 0
+[unlock-memory-partial]:
+    btn = ui_button(w, "Go", 20, 210, @addr(on_pick))
+
+// --- nothing selected at first ---
+assert_eq_int(ui_radio_sel(w, 1), 0 - 1, "group 1 starts empty")
+assert_eq_int(ui_radio_sel(w, 2), 0 - 1, "group 2 starts empty")
+assert_true(not ui_radio_on(w, ra), "radio starts off")
+
+// --- a click selects and fires ---
+var ga = ui_find(w, ra)
+ui_click(w, ga.x + 6, ga.y + ga.h / 2)
+ui_frame(w)
+assert_true(ui_radio_on(w, ra), "click selected the radio")
+assert_eq_int(ui_radio_sel(w, 1), 0, "selected index is 0")
+assert_eq_int(load(fires), 1, "callback fired once")
+
+// --- selecting another clears the first (same group) ---
+var gb = ui_find(w, rb)
+ui_click(w, gb.x + 6, gb.y + gb.h / 2)
+ui_frame(w)
+assert_true(not ui_radio_on(w, ra), "previous radio cleared")
+assert_true(ui_radio_on(w, rb), "new radio selected")
+assert_eq_int(ui_radio_sel(w, 1), 1, "selected index moved to 1")
+assert_eq_int(load(fires), 2, "callback fired again")
+
+// --- re-clicking the selected radio does nothing ---
+ui_click(w, gb.x + 6, gb.y + gb.h / 2)
+ui_frame(w)
+assert_true(ui_radio_on(w, rb), "still selected")
+assert_eq_int(load(fires), 2, "no callback for an already selected radio")
+
+// --- groups are independent ---
+var gd = ui_find(w, rd)
+ui_click(w, gd.x + 6, gd.y + gd.h / 2)
+ui_frame(w)
+assert_eq_int(ui_radio_sel(w, 1), 1, "group 1 untouched by group 2")
+assert_eq_int(ui_radio_sel(w, 2), 0, "group 2 has its own selection")
+assert_eq_int(load(fires), 3, "group 2 fired its own callback")
+
+// --- keyboard: Space picks the focused radio ---
+ui_focus(w, rc)
+ui_key(w, VK_SPACE)
+ui_frame(w)
+assert_true(ui_radio_on(w, rc), "space selected the focused radio")
+assert_eq_int(ui_radio_sel(w, 1), 2, "selected index is 2")
+assert_eq_int(load(fires), 4, "space fired the callback")
+
+// --- arrow keys move within the group, and move the focus too ---
+ui_key(w, VK_UP)
+ui_frame(w)
+assert_eq_int(ui_radio_sel(w, 1), 1, "up moved to the previous radio")
+assert_eq_int(w.focusId, rb, "focus followed the selection")
+assert_eq_int(load(fires), 5, "arrow fired the callback")
+
+// --- programmatic set: no callback ---
+ui_radio_set(w, ra)
+assert_eq_int(ui_radio_sel(w, 1), 0, "set selected the first radio")
+assert_true(not ui_radio_on(w, rb), "set cleared the previous")
+assert_eq_int(load(fires), 5, "set does not fire")
+
+// --- painted dot: the selected radio's center is the accent color ---
+ui_frame(w)
+var cx = ga.x + 8
+var cy = ga.y + ga.h / 2
+assert_eq_int(fb_get(w.fb, cx, cy), ui_style_get(w).accent, "selected radio paints a dot")
+var gc = ui_find(w, rc)
+assert_true(fb_get(w.fb, gc.x + 8, gc.y + gc.h / 2) != ui_style_get(w).accent, "unselected radio has no dot")
+
+// --- cursor kind follows the hovered widget ---
+ui_move(w, gb.x + 6, gb.y + gb.h / 2)
+ui_frame(w)
+assert_eq_int(ui_cursor(w), 1, "hand over a radio")
+var gl = ui_find(w, lbl)
+ui_move(w, gl.x + 4, gl.y + 4)
+ui_frame(w)
+assert_eq_int(ui_cursor(w), 0, "arrow over a label")
+var gi = ui_find(w, inp)
+ui_move(w, gi.x + 8, gi.y + 8)
+ui_frame(w)
+assert_eq_int(ui_cursor(w), 2, "I-beam over an input")
+var gbtn = ui_find(w, btn)
+ui_move(w, gbtn.x + 4, gbtn.y + 4)
+ui_frame(w)
+assert_eq_int(ui_cursor(w), 1, "hand over a button")
+
+println("gui_radio_test: ok")

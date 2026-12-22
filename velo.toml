@@ -1,6 +1,7 @@
 [package]
 name = "gui"
 version = "0.1.0"
-description = "Minimal native windowing for Velocode on Windows, pure Velo."
+description = "Native Windows UI toolkit for Velocode: windows, widgets, layout, theming and painting in pure Velo."
 type = "lib"
 src = "src"
+entry = "src/gui.velo"

@@ -1,0 +1,51 @@
+// Memory stress: a realistic widget set driven through many frames with
+// input and periodic resizes. Run it and watch the process working set -
+// a flat curve means no leak, a rising one points at per-frame garbage
+// that is never collected.
+import "pkg:gui"
+
+var w = ui_window_offscreen(880, 680)
+ui_theme(w, "dark")
+var col = ui_col(20, 20, 8)
+ui_input_in(w, col, "hello", 300)
+var lst = ui_list_in(w, col, ["a", "b", "c", "d", "e", "f"], 300, 120)
+var ta = ui_textarea_in(w, col, "line one\nline two", 300, 80)
+ui_multilist_in(w, col, ["x", "y", "z"], 300, 80, ui_cb_none())
+var tabs = ui_tabs_in(w, col, ["T1", "T2"], 300, 100, ui_cb_none())
+var p0 = ui_tabs_page(w, tabs, 0)
+ui_label_in(w, ui_box_body(w, p0), "page")
+ui_spinner(w, 400, 20, 24)
+ui_progress(w, 400, 60, 200, 40)
+ui_dropdown(w, ["a", "b"], 400, 100, 200, ui_cb_none())
+ui_tooltip(w, lst, "a list")
+ui_slider(w, 400, 200, 200, 30, ui_cb_none())
+ui_button(w, "go", 400, 260, ui_cb_none())
+ui_checkbox(w, "check", 400, 300, ui_cb_none())
+ui_radio(w, "r1", 400, 340, 1, ui_cb_none())
+ui_radio(w, "r2", 400, 380, 1, ui_cb_none())
+
+var n = 0
+while n < 30000:
+    w.win.mx = 100 + n % 300
+    w.win.my = 60 + n % 200
+    if n % 7 == 0:
+        w.win.clicks = w.win.clicks + 1
+        w.win.downX = w.win.mx
+        w.win.downY = w.win.my
+    if n % 100 == 0:
+        push(w.win.chars, 65 + n % 26)
+        w.win.nchars = w.win.nchars + 1
+    if n % 11 == 0:
+        w.win.keyDown = 1
+    if n % 13 == 0:
+        w.win.wheel = w.win.wheel + 1
+    if n % 500 == 0:
+        if (n / 500) % 2 == 1:
+            ui_resize(w, 1000, 760)
+        else:
+            ui_resize(w, 880, 680)
+    ui_frame(w)
+    n = n + 1
+    if n % 5000 == 0:
+        println("frames " + str(n))
+println("memstress done")

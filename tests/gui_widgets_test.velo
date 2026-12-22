@@ -1,0 +1,162 @@
+// Widget + layout test, fully headless: measured layout cursor, panel,
+// checkbox toggling (mouse and keyboard), list keyboard navigation and
+// scrolling, wheel scrolling, and theme switching.
+import "pkg:gui"
+import "std:test"
+
+var clicks = @alloc(8)
+[unlock-memory-partial]:
+    @store_u64(clicks, 0)
+
+dfn on_click(id: Int, user: Ptr) -> Unit:
+    [unlock-memory-partial]:
+        @store_u64(user, @load_u64(user) + 1)
+    return
+
+dfn on_check(id: Int, user: Ptr) -> Unit:
+    [unlock-memory-partial]:
+        @store_u64(user, @load_u64(user) + 1)
+    return
+
+dfn load(cell: Ptr) -> Int:
+    var v = 0
+    [unlock-memory-partial]:
+        v = @load_u64(cell)
+    return v
+
+var w = ui_window_offscreen(420, 420)
+ui_theme(w, "dark")
+ui_user(w, clicks)
+
+// --- measured layout: the cursor advances by the real widget height ---
+var col = ui_col(20, 20, 8)
+var lbl = ui_label_in(w, col, "Hello")
+assert_eq_int(col.y, 20 + ui_find(w, lbl).h + 8, "label slot advanced by its height")
+var btn = 0
+var chk = 0
+[unlock-memory-partial]:
+    btn = ui_button_in(w, col, "Click", @addr(on_click))
+assert_eq_int(col.y, ui_find(w, btn).y + ui_find(w, btn).h + 8, "button slot advanced")
+[unlock-memory-partial]:
+    chk = ui_check_in(w, col, "Enable", @addr(on_check))
+assert_true(ui_layout_w(col) > 0, "layout measured a width")
+assert_true(ui_layout_h(col) > 0, "layout measured a height")
+
+// a row cursor moves sideways and shares the same max extent
+var row = ui_row(20, 200, 8)
+var r1 = ui_label_in(w, row, "A")
+var r2 = ui_label_in(w, row, "B")
+assert_eq_int(row.x, ui_find(w, r2).x + ui_find(w, r2).w + 8, "row advanced horizontally")
+assert_eq_int(ui_find(w, r1).y, 200, "row keeps y")
+
+// spacer moves the cursor without a widget
+var before = col.y
+ui_spacer(col, 12)
+assert_eq_int(col.y, before + 12, "spacer advanced the cursor")
+
+// --- panel is decoration: it never takes the click ---
+var pnl = ui_panel(w, "Card", 20, 260, 200, 100)
+ui_frame(w)
+assert_eq_int(fb_get(w.fb, 30, 270), ui_style_get(w).surface, "panel surface painted")
+var focusBefore = w.focusId
+ui_click(w, 100, 300)
+ui_frame(w)
+assert_eq_int(w.focusId, focusBefore, "panel does not take focus")
+
+// --- checkbox: click toggles, fires once per toggle ---
+assert_true(not ui_checked(w, chk), "checkbox starts unchecked")
+var cg = ui_find(w, chk)
+ui_click(w, cg.x + 6, cg.y + cg.h / 2)
+ui_frame(w)
+assert_true(ui_checked(w, chk), "click checked it")
+assert_eq_int(load(clicks), 1, "check callback fired")
+ui_click(w, cg.x + 6, cg.y + cg.h / 2)
+ui_frame(w)
+assert_true(not ui_checked(w, chk), "second click unchecked it")
+assert_eq_int(load(clicks), 2, "check callback fired twice")
+
+// --- keyboard: Space activates the focused button ---
+var firedBefore = ui_fired(w)
+ui_focus(w, btn)
+ui_key(w, VK_SPACE)
+ui_frame(w)
+assert_eq_int(ui_fired(w), firedBefore + 1, "space fired the focused button")
+
+// --- pressed visual: while the mouse is held the button darkens ---
+var bgg = ui_find(w, btn)
+ui_move(w, bgg.x + 8, bgg.y + bgg.h / 2)
+w.win.down = 1
+w.win.downX = bgg.x + 8
+w.win.downY = bgg.y + bgg.h / 2
+ui_frame(w)
+assert_eq_int(fb_get(w.fb, bgg.x + 4, bgg.y + bgg.h / 2), ui_style_get(w).surfaceDown, "pressed fill")
+w.win.down = 0
+ui_frame(w)
+assert_eq_int(fb_get(w.fb, bgg.x + 4, bgg.y + bgg.h / 2), ui_style_get(w).surfaceHover, "hover fill after release")
+
+// --- list: arrows move the selection and scroll it into view ---
+var items = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta"]
+var lst = ui_list(w, items, 220, 20, 160, 100)
+ui_focus(w, lst)
+ui_key(w, VK_DOWN)
+ui_frame(w)
+ui_key(w, VK_DOWN)
+ui_frame(w)
+assert_eq_int(ui_sel(w, lst), 2, "two downs moved the selection")
+// walk past the visible rows: the list scrolls to keep the selection visible
+var k = 0
+while k < 6:
+    ui_key(w, VK_DOWN)
+    ui_frame(w)
+    k = k + 1
+assert_eq_int(ui_sel(w, lst), 7, "selection clamped at the last row")
+assert_true(ui_find(w, lst).scroll > 0, "list scrolled to keep the selection visible")
+// the scrollbar is drawn on the right edge when the content overflows
+var lg = ui_find(w, lst)
+var thumb = fb_get(w.fb, lg.x + lg.w - 6, lg.y + 8)
+assert_true(thumb != ui_style_get(w).surface, "scrollbar painted")
+
+// --- wheel scrolls the hovered list ---
+ui_move(w, lg.x + 20, lg.y + 20)
+var scrollBefore = ui_find(w, lst).scroll
+w.win.wheel = 2
+ui_frame(w)
+var scrollWant = scrollBefore - 2
+if scrollWant < 0:
+    scrollWant = 0
+assert_eq_int(ui_find(w, lst).scroll, scrollWant, "wheel scrolled the hovered list")
+
+// --- list: Home/End/PageUp/PageDown ---
+ui_key(w, VK_END)
+ui_frame(w)
+assert_eq_int(ui_sel(w, lst), 7, "End selected the last row")
+ui_key(w, VK_HOME)
+ui_frame(w)
+assert_eq_int(ui_sel(w, lst), 0, "Home selected the first row")
+assert_eq_int(ui_find(w, lst).scroll, 0, "Home scrolled back to the top")
+var rows = (lg.h - 8) / ui_style_get(w).rowH
+ui_key(w, VK_NEXT)
+ui_frame(w)
+assert_eq_int(ui_sel(w, lst), rows, "PageDown jumped one page")
+ui_key(w, VK_PRIOR)
+ui_frame(w)
+assert_eq_int(ui_sel(w, lst), 0, "PageUp jumped back")
+
+// --- the focused list draws an accent border ---
+ui_focus(w, lst)
+ui_frame(w)
+assert_eq_int(fb_get(w.fb, lg.x, lg.y + lg.h / 2), ui_style_get(w).accent, "focused list border is accent")
+ui_focus(w, btn)
+ui_frame(w)
+assert_true(fb_get(w.fb, lg.x, lg.y + lg.h / 2) != ui_style_get(w).accent, "unfocused list border is not accent")
+
+// --- theme switch repaints with the light palette ---
+var darkBg = ui_style_get(w).bg
+ui_theme(w, "light")
+ui_frame(w)
+var lightBg = ui_style_get(w).bg
+assert_true(lightBg != darkBg, "theme changed the background")
+assert_eq_int(fb_get(w.fb, 2, 2), lightBg, "light background painted")
+assert_true(col_r(lightBg) > col_r(darkBg), "light theme is lighter")
+
+println("gui_widgets_test: ok")

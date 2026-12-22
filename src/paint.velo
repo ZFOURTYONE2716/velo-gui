@@ -1,0 +1,733 @@
+// gui/paint: a 32-bit top-down DIB framebuffer with a small software
+// rasterizer and GDI text.
+//
+// Shapes are anti-aliased by signed-distance coverage in our own pixels
+// (GDI has no AA for geometric primitives); text goes through GDI into the
+// same DIB so the whole frame is composed offscreen and blitted once -
+// double buffering, no flicker.
+//
+// Colors are 0xAARRGGBB. The DIB stores BGRA bytes, which little-endian
+// u32 writes match exactly.
+
+import "win32.velo"
+
+struct Fb:
+    dc: Int
+    bmp: Int
+    old: Int
+    bits: Ptr
+    w: Int
+    h: Int
+    font: Int
+    fontBold: Int
+    fontH: Int
+    dpi: Int
+    clipX: Int
+    clipY: Int
+    clipX2: Int
+    clipY2: Int
+    clipStack: [Int]
+    // scratch space reused by every text call (no GC: never allocate per draw)
+    wide: Ptr
+    wideCap: Int
+    wideChars: Int
+    rect: Ptr
+    sizeCell: Ptr
+    bmi: Ptr
+    bitsCell: Ptr
+
+// --- colors ---
+
+dfn col(r: Int, g: Int, b: Int) -> Int:
+    return (255 << 24) | ((r & 255) << 16) | ((g & 255) << 8) | (b & 255)
+
+dfn argb(a: Int, r: Int, g: Int, b: Int) -> Int:
+    return ((a & 255) << 24) | ((r & 255) << 16) | ((g & 255) << 8) | (b & 255)
+
+dfn col_a(c: Int) -> Int:
+    return (c >> 24) & 255
+
+dfn col_r(c: Int) -> Int:
+    return (c >> 16) & 255
+
+dfn col_g(c: Int) -> Int:
+    return (c >> 8) & 255
+
+dfn col_b(c: Int) -> Int:
+    return c & 255
+
+// col_mix blends b over a by pct percent (0 = a, 100 = b).
+dfn col_mix(a: Int, b: Int, pct: Int) -> Int:
+    var q = 100 - pct
+    return argb(255, (col_r(a) * q + col_r(b) * pct) / 100, (col_g(a) * q + col_g(b) * pct) / 100, (col_b(a) * q + col_b(b) * pct) / 100)
+
+// col_lighten/darken move toward white/black.
+dfn col_lighten(c: Int, pct: Int) -> Int:
+    return col_mix(c, col(255, 255, 255), pct)
+
+dfn col_darken(c: Int, pct: Int) -> Int:
+    return col_mix(c, col(0, 0, 0), pct)
+
+// --- hex and opacity ---
+
+// col_hex builds an opaque color from 0xRRGGBB (the CSS #rrggbb form).
+dfn col_hex(h: Int) -> Int:
+    return argb(255, (h >> 16) & 255, (h >> 8) & 255, h & 255)
+
+// col_hex_a takes 0xAARRGGBB (alpha first, matching argb's argument order).
+dfn col_hex_a(h: Int) -> Int:
+    return argb((h >> 24) & 255, (h >> 16) & 255, (h >> 8) & 255, h & 255)
+
+// hex_digit is one hex character as 0..15, or -1 when it is not hex.
+dfn hex_digit(c: Int) -> Int:
+    if c >= 48 and c <= 57:
+        return c - 48
+    if c >= 97 and c <= 102:
+        return c - 87
+    if c >= 65 and c <= 70:
+        return c - 55
+    return 0 - 1
+
+// col_css parses a CSS hex color string: "#eb4034" (the # is optional),
+// the short "#rgb", and the alpha forms "#rgba" / "#rrggbbaa" (alpha last,
+// like CSS). Invalid input returns opaque magenta, so a typo is visible.
+dfn col_css(s: Str) -> Int:
+    var i = 0
+    if len(s) > 0 and s[0] == 35:
+        i = 1
+    var h = ""
+    while i < len(s):
+        h = h + slice(s, i, i + 1)
+        i = i + 1
+    var n = len(h)
+    if n != 3 and n != 4 and n != 6 and n != 8:
+        return argb(255, 255, 0, 255)
+    var v = 0
+    var j = 0
+    while j < n:
+        var d = hex_digit(h[j])
+        if d < 0:
+            return argb(255, 255, 0, 255)
+        v = (v << 4) | d
+        j = j + 1
+    if n == 3:
+        return argb(255, ((v >> 8) & 15) * 17, ((v >> 4) & 15) * 17, (v & 15) * 17)
+    if n == 4:
+        return argb((v & 15) * 17, ((v >> 12) & 15) * 17, ((v >> 8) & 15) * 17, ((v >> 4) & 15) * 17)
+    if n == 6:
+        return argb(255, (v >> 16) & 255, (v >> 8) & 255, v & 255)
+    return argb(v & 255, (v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255)
+
+// col_alpha replaces the alpha channel (clamped to 0..255).
+dfn col_alpha(c: Int, a: Int) -> Int:
+    if a < 0:
+        a = 0
+    if a > 255:
+        a = 255
+    return (c & 16777215) | (a << 24)
+
+// col_fade sets opacity as a percentage (0..100) - the form the style API
+// uses. Shapes composite it directly; text is flattened with col_over.
+dfn col_fade(c: Int, pct: Int) -> Int:
+    if pct < 0:
+        pct = 0
+    if pct > 100:
+        pct = 100
+    return col_alpha(c, pct * 255 / 100)
+
+// col_over composites c over an opaque under color. GDI text ignores alpha,
+// so text colors are flattened this way before they are drawn.
+dfn col_over(c: Int, under: Int) -> Int:
+    var a = col_a(c)
+    if a >= 255:
+        return c
+    var q = 255 - a
+    return argb(255, (col_r(c) * a + col_r(under) * q) / 255, (col_g(c) * a + col_g(under) * q) / 255, (col_b(c) * a + col_b(under) * q) / 255)
+
+// --- framebuffer lifecycle ---
+
+dfn fb_new(w: Int, h: Int, dpi: Int) -> Fb:
+    var dc = 0
+    [unlock-memory-partial]:
+        dc = @call_ptr(win_sym("gdi32.dll", "CreateCompatibleDC"), 0)
+    // scratch owned by the framebuffer: the DIB header and the bits cell are
+    // rewritten on every resize instead of being allocated again (no GC)
+    var bmi = @alloc(40)
+    var bitsCell = @alloc(8)
+    var pair = fb_make_dib(dc, w, h, bmi, bitsCell)
+    var bmp = pair[0]
+    var bits = win_ptr(pair[1])
+    var old = 0
+    [unlock-memory-partial]:
+        old = @call_ptr(win_sym("gdi32.dll", "SelectObject"), dc, bmp)
+        @call_ptr(win_sym("gdi32.dll", "SetBkMode"), dc, 1)
+    var hFont = dpi * 13 / 96
+    if hFont < 10:
+        hFont = 10
+    var fb = Fb(dc, bmp, old, bits, w, h, 0, 0, hFont, dpi, 0, 0, w, h, make_array(0, 0), @alloc(256), 256, 0, @alloc(16), @alloc(8), bmi, bitsCell)
+    fb.font = fb_make_font(fb, hFont, 400)
+    fb.fontBold = fb_make_font(fb, hFont, 600)
+    fb_clear(fb, col(0, 0, 0))
+    return fb
+
+dfn fb_make_font(fb: Fb, px: Int, weight: Int) -> Int:
+    var face = win_wide("Segoe UI")
+    var f = 0
+    [unlock-memory-partial]:
+        f = @call_ptr(win_sym("gdi32.dll", "CreateFontW"), 0 - px, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, @str_ptr(face))
+    return f
+
+dfn fb_free(fb: Fb) -> Unit:
+    [unlock-memory-partial]:
+        @call_ptr(win_sym("gdi32.dll", "SelectObject"), fb.dc, fb.old)
+        @call_ptr(win_sym("gdi32.dll", "DeleteObject"), fb.bmp)
+        @call_ptr(win_sym("gdi32.dll", "DeleteObject"), fb.font)
+        @call_ptr(win_sym("gdi32.dll", "DeleteObject"), fb.fontBold)
+        @call_ptr(win_sym("gdi32.dll", "DeleteDC"), fb.dc)
+    return
+
+// fb_make_dib creates a 32bpp top-down DIB section selected into dc, reusing
+// the caller's scratch for the header and the bits cell. Returns [bmp, bits]
+// packed through a two-slot array.
+dfn fb_make_dib(dc: Int, w: Int, h: Int, bmi: Ptr, bitsCell: Ptr) -> [Int]:
+    [unlock-memory-partial]:
+        @store_u32(bmi, 40)
+        @store_u32(win_ptr(win_bits(bmi) + 4), w)
+        @store_u32(win_ptr(win_bits(bmi) + 8), 0 - h)
+        @store_u16(win_ptr(win_bits(bmi) + 12), 1)
+        @store_u16(win_ptr(win_bits(bmi) + 14), 32)
+        @store_u32(win_ptr(win_bits(bmi) + 16), 0)
+        @store_u64(bitsCell, 0)
+    var bmp = 0
+    [unlock-memory-partial]:
+        bmp = @call_ptr(win_sym("gdi32.dll", "CreateDIBSection"), dc, bmi, 0, bitsCell, 0, 0)
+    var bits = 0
+    [unlock-memory-partial]:
+        bits = @load_u64(bitsCell)
+    return [bmp, bits]
+
+// fb_resize reallocates the pixel buffer for a new client size, keeping the
+// device context, fonts and scratch.
+dfn fb_resize(fb: Fb, w: Int, h: Int) -> Unit:
+    if w == fb.w and h == fb.h:
+        return
+    [unlock-memory-partial]:
+        @call_ptr(win_sym("gdi32.dll", "SelectObject"), fb.dc, fb.old)
+        @call_ptr(win_sym("gdi32.dll", "DeleteObject"), fb.bmp)
+    var pair = fb_make_dib(fb.dc, w, h, fb.bmi, fb.bitsCell)
+    fb.bmp = pair[0]
+    fb.bits = win_ptr(pair[1])
+    fb.w = w
+    fb.h = h
+    fb_clip_reset(fb)
+    [unlock-memory-partial]:
+        fb.old = @call_ptr(win_sym("gdi32.dll", "SelectObject"), fb.dc, fb.bmp)
+    return
+
+// fb_set_font_h recreates the font pair at a new pixel height.
+dfn fb_set_font_h(fb: Fb, px: Int) -> Unit:
+    if px == fb.fontH:
+        return
+    if px < 8:
+        px = 8
+    var old = fb.font
+    var oldBold = fb.fontBold
+    fb.fontH = px
+    fb.font = fb_make_font(fb, px, 400)
+    fb.fontBold = fb_make_font(fb, px, 600)
+    [unlock-memory-partial]:
+        @call_ptr(win_sym("gdi32.dll", "DeleteObject"), old)
+        @call_ptr(win_sym("gdi32.dll", "DeleteObject"), oldBold)
+    return
+
+// --- pixels ---
+
+// --- clipping ---
+// A clip rectangle bounds every drawing call: shapes are rejected per pixel
+// and GDI text gets the same rect as a DC clip region. The stack makes it
+// nestable (a widget inside a panel inside a panel); fb_clip_pop restores
+// the enclosing level. The rect only ever shrinks, so it always stays inside
+// the framebuffer.
+
+dfn fb_clip_reset(fb: Fb) -> Unit:
+    fb.clipX = 0
+    fb.clipY = 0
+    fb.clipX2 = fb.w
+    fb.clipY2 = fb.h
+    fb.clipStack = make_array(0, 0)
+    return
+
+dfn fb_clip_push(fb: Fb, x: Int, y: Int, w: Int, h: Int) -> Unit:
+    push(fb.clipStack, fb.clipX)
+    push(fb.clipStack, fb.clipY)
+    push(fb.clipStack, fb.clipX2)
+    push(fb.clipStack, fb.clipY2)
+    if x > fb.clipX:
+        fb.clipX = x
+    if y > fb.clipY:
+        fb.clipY = y
+    var x2 = x + w
+    if x2 < fb.clipX2:
+        fb.clipX2 = x2
+    var y2 = y + h
+    if y2 < fb.clipY2:
+        fb.clipY2 = y2
+    // an empty intersection stays empty instead of inverting
+    if fb.clipX2 < fb.clipX:
+        fb.clipX2 = fb.clipX
+    if fb.clipY2 < fb.clipY:
+        fb.clipY2 = fb.clipY
+    return
+
+dfn fb_clip_pop(fb: Fb) -> Unit:
+    if len(fb.clipStack) < 4:
+        return
+    fb.clipY2 = pop(fb.clipStack)
+    fb.clipX2 = pop(fb.clipStack)
+    fb.clipY = pop(fb.clipStack)
+    fb.clipX = pop(fb.clipStack)
+    return
+
+dfn fb_clip_x(fb: Fb) -> Int:
+    return fb.clipX
+
+dfn fb_clip_y(fb: Fb) -> Int:
+    return fb.clipY
+
+dfn fb_clip_w(fb: Fb) -> Int:
+    return fb.clipX2 - fb.clipX
+
+dfn fb_clip_h(fb: Fb) -> Int:
+    return fb.clipY2 - fb.clipY
+
+// fb_dc_clip intersects the device context's clip region with the
+// framebuffer clip so GDI text respects it too (text is drawn by GDI straight
+// into the DIB bits, below our own pixel writes). Returns the saved DC state;
+// 0 means "no clip was set", which fb_dc_unclip ignores.
+dfn fb_dc_clip(fb: Fb) -> Int:
+    if fb.clipX == 0 and fb.clipY == 0 and fb.clipX2 == fb.w and fb.clipY2 == fb.h:
+        return 0
+    var saved = 0
+    [unlock-memory-partial]:
+        saved = @call_ptr(win_sym("gdi32.dll", "SaveDC"), fb.dc)
+        @call_ptr(win_sym("gdi32.dll", "IntersectClipRect"), fb.dc, fb.clipX, fb.clipY, fb.clipX2, fb.clipY2)
+    return saved
+
+dfn fb_dc_unclip(fb: Fb, saved: Int) -> Unit:
+    if saved == 0:
+        return
+    [unlock-memory-partial]:
+        @call_ptr(win_sym("gdi32.dll", "RestoreDC"), fb.dc, saved)
+    return
+
+dfn fb_set(fb: Fb, x: Int, y: Int, c: Int) -> Unit:
+    if x < fb.clipX or y < fb.clipY or x >= fb.clipX2 or y >= fb.clipY2:
+        return
+    [unlock-memory-partial]:
+        @store_u32(win_ptr(win_bits(fb.bits) + (y * fb.w + x) * 4), c)
+    return
+
+dfn fb_get(fb: Fb, x: Int, y: Int) -> Int:
+    if x < 0 or y < 0 or x >= fb.w or y >= fb.h:
+        return 0
+    var c = 0
+    [unlock-memory-partial]:
+        c = @load_u32(win_ptr(win_bits(fb.bits) + (y * fb.w + x) * 4))
+    return c
+
+// fb_blend composites c over the pixel with coverage 0..255.
+dfn fb_blend(fb: Fb, x: Int, y: Int, c: Int, cov: Int) -> Unit:
+    if cov <= 0 or x < fb.clipX or y < fb.clipY or x >= fb.clipX2 or y >= fb.clipY2:
+        return
+    var a = col_a(c) * cov / 255
+    if a >= 255:
+        fb_set(fb, x, y, c | (255 << 24))
+        return
+    var d = fb_get(fb, x, y)
+    var inv = 255 - a
+    var da = (d >> 24) & 255
+    var na = a + da * inv / 255
+    var nr = (col_r(c) * a + col_r(d) * inv) / 255
+    var ng = (col_g(c) * a + col_g(d) * inv) / 255
+    var nb = (col_b(c) * a + col_b(d) * inv) / 255
+    fb_set(fb, x, y, ((na & 255) << 24) | ((nr & 255) << 16) | ((ng & 255) << 8) | (nb & 255))
+    return
+
+dfn fb_clear(fb: Fb, c: Int) -> Unit:
+    fb_fill(fb, 0, 0, fb.w, fb.h, c)
+
+dfn fb_fill(fb: Fb, x: Int, y: Int, w: Int, h: Int, c: Int) -> Unit:
+    // clamp to the clip once instead of testing every pixel
+    var x0 = x
+    if x0 < fb.clipX:
+        x0 = fb.clipX
+    var y0 = y
+    if y0 < fb.clipY:
+        y0 = fb.clipY
+    var x1 = x + w
+    if x1 > fb.clipX2:
+        x1 = fb.clipX2
+    var y1 = y + h
+    if y1 > fb.clipY2:
+        y1 = fb.clipY2
+    var yy = y0
+    while yy < y1:
+        var xx = x0
+        while xx < x1:
+            [unlock-memory-partial]:
+                @store_u32(win_ptr(win_bits(fb.bits) + (yy * fb.w + xx) * 4), c)
+            xx = xx + 1
+        yy = yy + 1
+    return
+
+// fb_vgrad fills a rectangle with a vertical gradient.
+dfn fb_vgrad(fb: Fb, x: Int, y: Int, w: Int, h: Int, top: Int, bot: Int) -> Unit:
+    var yy = 0
+    while yy < h:
+        var c = col_mix(top, bot, yy * 100 / (h - 1))
+        fb_fill(fb, x, y + yy, w, 1, c)
+        yy = yy + 1
+    return
+
+// fb_round fills an anti-aliased rounded rectangle.
+dfn fb_round(fb: Fb, x: Int, y: Int, w: Int, h: Int, r: Int, c: Int) -> Unit:
+    if w <= 0 or h <= 0:
+        return
+    if r > w / 2:
+        r = w / 2
+    if r > h / 2:
+        r = h / 2
+    var yy = y
+    while yy < y + h:
+        var xx = x
+        while xx < x + w:
+            var full = false
+            if r <= 0:
+                full = true
+            else:
+                if (xx >= x + r and xx < x + w - r) or (yy >= y + r and yy < y + h - r):
+                    full = true
+            if full:
+                fb_blend(fb, xx, yy, c, 255)
+            else:
+                // SDF of the rounded rect: clamp the point into the inner
+                // rectangle, then subtract the corner radius.
+                var px = float(xx) + 0.5
+                var py = float(yy) + 0.5
+                var cx = px
+                if cx < float(x + r):
+                    cx = float(x + r)
+                if cx > float(x + w - r):
+                    cx = float(x + w - r)
+                var cy = py
+                if cy < float(y + r):
+                    cy = float(y + r)
+                if cy > float(y + h - r):
+                    cy = float(y + h - r)
+                var dx = px - cx
+                var dy = py - cy
+                var d = @sqrt(dx * dx + dy * dy) - float(r)
+                var cov = 0.5 - d
+                if cov > 1.0:
+                    cov = 1.0
+                if cov > 0.0:
+                    fb_blend(fb, xx, yy, c, int(cov * 255.0 + 0.5))
+            xx = xx + 1
+        yy = yy + 1
+    return
+
+// fb_round_ring strokes a rounded-rect outline of width bw as a true
+// annulus: the coverage is the product of the outer and inner edges, so a
+// translucent stroke composites correctly over what is below it.
+dfn fb_round_ring(fb: Fb, x: Int, y: Int, w: Int, h: Int, r: Int, bw: Int, c: Int) -> Unit:
+    if w <= 0 or h <= 0 or bw <= 0:
+        return
+    if r > w / 2:
+        r = w / 2
+    if r > h / 2:
+        r = h / 2
+    var yy = y
+    while yy < y + h:
+        var xx = x
+        while xx < x + w:
+            var px = float(xx) + 0.5
+            var py = float(yy) + 0.5
+            var cx = px
+            if cx < float(x + r):
+                cx = float(x + r)
+            if cx > float(x + w - r):
+                cx = float(x + w - r)
+            var cy = py
+            if cy < float(y + r):
+                cy = float(y + r)
+            if cy > float(y + h - r):
+                cy = float(y + h - r)
+            var dx = px - cx
+            var dy = py - cy
+            var d = @sqrt(dx * dx + dy * dy) - float(r)
+            var co = 0.5 - d
+            if co > 1.0:
+                co = 1.0
+            var ci = float(bw) + d + 0.5
+            if ci > 1.0:
+                ci = 1.0
+            if co > 0.0 and ci > 0.0:
+                fb_blend(fb, xx, yy, c, int(co * ci * 255.0 + 0.5))
+            xx = xx + 1
+        yy = yy + 1
+    return
+
+// fb_round_stroke draws a 1px (or thicker) rounded outline by filling the
+// outer shape and punching the inner one with the background color - the
+// caller passes the fill that should show inside.
+//
+// With a translucent fill, painting the border first would show through it
+// (fill over border), so the fill goes down first and the border is stroked
+// on top as a ring. Opaque fills keep the original order, byte for byte.
+dfn fb_round_border(fb: Fb, x: Int, y: Int, w: Int, h: Int, r: Int, bw: Int, border: Int, fill: Int) -> Unit:
+    var ir = r - bw
+    if ir < 0:
+        ir = 0
+    if col_a(fill) < 255:
+        fb_round(fb, x + bw, y + bw, w - 2 * bw, h - 2 * bw, ir, fill)
+        fb_round_ring(fb, x, y, w, h, r, bw, border)
+        return
+    fb_round(fb, x, y, w, h, r, border)
+    fb_round(fb, x + bw, y + bw, w - 2 * bw, h - 2 * bw, ir, fill)
+    return
+
+// fb_circle fills an anti-aliased disc.
+dfn fb_circle(fb: Fb, cx: Int, cy: Int, r: Int, c: Int) -> Unit:
+    var yy = cy - r - 1
+    while yy <= cy + r:
+        var xx = cx - r - 1
+        while xx <= cx + r:
+            var dx = float(xx) + 0.5 - float(cx)
+            var dy = float(yy) + 0.5 - float(cy)
+            var d = @sqrt(dx * dx + dy * dy) - float(r)
+            var cov = 0.5 - d
+            if cov > 1.0:
+                cov = 1.0
+            if cov > 0.0:
+                fb_blend(fb, xx, yy, c, int(cov * 255.0 + 0.5))
+            xx = xx + 1
+        yy = yy + 1
+    return
+
+// fb_ring draws an anti-aliased annulus (used for focus rings and radios):
+// a band of width `thick` centered on radius r.
+dfn fb_ring(fb: Fb, cx: Int, cy: Int, r: Int, thick: Int, c: Int) -> Unit:
+    var yy = cy - r - thick
+    while yy <= cy + r + thick:
+        var xx = cx - r - thick
+        while xx <= cx + r + thick:
+            var dx = float(xx) + 0.5 - float(cx)
+            var dy = float(yy) + 0.5 - float(cy)
+            var d = abs_f(@sqrt(dx * dx + dy * dy) - float(r)) - float(thick) / 2.0
+            var cov = 0.5 - d
+            if cov > 1.0:
+                cov = 1.0
+            if cov > 0.0:
+                fb_blend(fb, xx, yy, c, int(cov * 255.0 + 0.5))
+            xx = xx + 1
+        yy = yy + 1
+    return
+
+dfn abs_f(v: Float) -> Float:
+    if v < 0.0:
+        return 0.0 - v
+    return v
+
+// fb_line draws a 1px anti-aliased line (DDA with coverage).
+dfn fb_line(fb: Fb, x0: Int, y0: Int, x1: Int, y1: Int, c: Int) -> Unit:
+    var dx = x1 - x0
+    var dy = y1 - y0
+    var steps = dx
+    if dy > steps or 0 - dy > steps:
+        steps = dy
+    if steps < 0:
+        steps = 0 - steps
+    if steps == 0:
+        fb_blend(fb, x0, y0, c, 255)
+        return
+    var i = 0
+    while i <= steps:
+        var fx = float(x0) + float(dx) * float(i) / float(steps)
+        var fy = float(y0) + float(dy) * float(i) / float(steps)
+        fb_blend(fb, int(fx), int(fy), c, 255)
+        i = i + 1
+    return
+
+// --- text through GDI ---
+
+dfn fb_select_font(fb: Fb, bold: Int) -> Unit:
+    [unlock-memory-partial]:
+        if bold != 0:
+            @call_ptr(win_sym("gdi32.dll", "SelectObject"), fb.dc, fb.fontBold)
+        else:
+            @call_ptr(win_sym("gdi32.dll", "SelectObject"), fb.dc, fb.font)
+
+dfn colorref(c: Int) -> Int:
+    return col_r(c) | (col_g(c) << 8) | (col_b(c) << 16)
+
+// wide_fill writes s as NUL-terminated UTF-16 into dst (at most cap bytes)
+// and returns the byte length it needs, terminator included. Reusing one
+// buffer across draws keeps the text path allocation-free - there is no GC
+// to collect the temporary copies win_wide makes.
+dfn wide_fill(dst: Ptr, cap: Int, s: Str, from: Int, to: Int) -> Int:
+    var n = 0
+    var i = from
+    while i < to:
+        var cp = decode_at(s, i)
+        if cp < 0:
+            cp = 65533
+            i = i + 1
+        else:
+            i = i + byte_len_at(s, i)
+        if cp >= 65536:
+            var v = cp - 65536
+            [unlock-memory-partial]:
+                if n + 2 <= cap:
+                    @store_u16(win_ptr(win_bits(dst) + n), 55296 + ((v >> 10) & 1023))
+                if n + 4 <= cap:
+                    @store_u16(win_ptr(win_bits(dst) + n + 2), 56320 + (v & 1023))
+            n = n + 4
+        else:
+            [unlock-memory-partial]:
+                if n + 2 <= cap:
+                    @store_u16(win_ptr(win_bits(dst) + n), cp)
+            n = n + 2
+    [unlock-memory-partial]:
+        if n + 2 <= cap:
+            @store_u16(win_ptr(win_bits(dst) + n), 0)
+    return n + 2
+
+// fb_wide_range converts s[from..to] into the framebuffer's reusable UTF-16
+// buffer and sets wideChars. The buffer only grows (and only when a longer
+// string shows up), so text drawing and measuring never allocate - and no
+// substring is materialized for a partial draw.
+dfn fb_wide_range(fb: Fb, s: Str, from: Int, to: Int) -> Ptr:
+    var need = wide_fill(fb.wide, fb.wideCap, s, from, to)
+    if need > fb.wideCap:
+        var cap = need * 2
+        fb.wide = @alloc(cap)
+        fb.wideCap = cap
+        wide_fill(fb.wide, cap, s, from, to)
+    fb.wideChars = (need - 2) / 2
+    return fb.wide
+
+dfn fb_wide(fb: Fb, s: Str) -> Ptr:
+    return fb_wide_range(fb, s, 0, len(s))
+
+// fb_text draws a single line with its top-left at (x, y) and returns the
+// advance width in pixels. DrawTextW is used instead of TextOutW: it is the
+// call that behaves consistently on a DIB memory DC.
+dfn fb_text(fb: Fb, x: Int, y: Int, s: Str, c: Int, bold: Int) -> Int:
+    return fb_text_range(fb, x, y, s, 0, len(s), c, bold)
+
+// fb_text_range draws s[from..to] at (x, y) and returns its advance width.
+// The range form avoids materializing a substring just to draw part of it.
+dfn fb_text_range(fb: Fb, x: Int, y: Int, s: Str, from: Int, to: Int, c: Int, bold: Int) -> Int:
+    if to <= from:
+        return 0
+    var adv = fb_text_width_range(fb, s, from, to, bold)
+    fb_select_font(fb, bold)
+    var ws = fb_wide_range(fb, s, from, to)
+    var r = fb.rect
+    var saved = fb_dc_clip(fb)
+    [unlock-memory-partial]:
+        @store_u32(r, x)
+        @store_u32(win_ptr(win_bits(r) + 4), y)
+        @store_u32(win_ptr(win_bits(r) + 8), x + 10000)
+        @store_u32(win_ptr(win_bits(r) + 12), y + fb.fontH + 4)
+        @call_ptr(win_sym("gdi32.dll", "SetTextColor"), fb.dc, colorref(c))
+        @call_ptr(win_sym("user32.dll", "DrawTextW"), fb.dc, ws, 0 - 1, r, 32 | 2048)
+    fb_dc_unclip(fb, saved)
+    return adv
+
+// fb_text_scroll draws s at (x - from, y) clipped to the band [x, x+cw).
+// DrawTextW always starts at its rect's left edge, so the text is
+// right-aligned inside [x, x - from + tw]: its left edge lands exactly at
+// x - from while the rect clips whatever falls left of x. (ExtTextOutW with
+// ETO_CLIPPED would be the direct call, but it silently draws nothing on a
+// fresh DC until other text has been drawn, which is not a state to depend
+// on.) from = 0 is a plain draw.
+dfn fb_text_scroll(fb: Fb, x: Int, y: Int, cw: Int, from: Int, s: Str, c: Int, bold: Int) -> Unit:
+    if len(s) == 0 or cw <= 0:
+        return
+    var tw = fb_text_width(fb, s, bold)
+    var right = x - from + tw
+    if right < x + 1:
+        right = x + 1
+    fb_select_font(fb, bold)
+    var ws = fb_wide(fb, s)
+    var r = fb.rect
+    var saved = fb_dc_clip(fb)
+    [unlock-memory-partial]:
+        @store_u32(r, x)
+        @store_u32(win_ptr(win_bits(r) + 4), y)
+        @store_u32(win_ptr(win_bits(r) + 8), right)
+        @store_u32(win_ptr(win_bits(r) + 12), y + fb.fontH + 4)
+        @call_ptr(win_sym("gdi32.dll", "SetTextColor"), fb.dc, colorref(c))
+        @call_ptr(win_sym("user32.dll", "DrawTextW"), fb.dc, ws, 0 - 1, r, 32 | 2048 | 2)
+    fb_dc_unclip(fb, saved)
+    return
+
+// fb_text_width measures a string with the framebuffer's font.
+dfn fb_text_width(fb: Fb, s: Str, bold: Int) -> Int:
+    return fb_text_width_range(fb, s, 0, len(s), bold)
+
+// fb_text_width_range measures s[from..to] with the framebuffer's font.
+dfn fb_text_width_range(fb: Fb, s: Str, from: Int, to: Int, bold: Int) -> Int:
+    if to <= from:
+        return 0
+    fb_select_font(fb, bold)
+    var ws = fb_wide_range(fb, s, from, to)
+    var n = fb.wideChars
+    var size = fb.sizeCell
+    [unlock-memory-partial]:
+        @store_u64(size, 0)
+        @call_ptr(win_sym("gdi32.dll", "GetTextExtentPoint32W"), fb.dc, ws, n, size)
+    var cx = 0
+    [unlock-memory-partial]:
+        cx = @load_u32(size)
+    return cx
+
+// fb_text_in draws text inside a rectangle. align: 0 left, 1 center, 2 right.
+dfn fb_text_in(fb: Fb, x: Int, y: Int, w: Int, h: Int, s: Str, c: Int, bold: Int, align: Int) -> Unit:
+    fb_select_font(fb, bold)
+    var ws = fb_wide(fb, s)
+    var flags = 32 | 4 | 2048
+    if align == 1:
+        flags = flags | 1
+    if align == 2:
+        flags = flags | 2
+    var r = fb.rect
+    var saved = fb_dc_clip(fb)
+    [unlock-memory-partial]:
+        @store_u32(r, x)
+        @store_u32(win_ptr(win_bits(r) + 4), y)
+        @store_u32(win_ptr(win_bits(r) + 8), x + w)
+        @store_u32(win_ptr(win_bits(r) + 12), y + h)
+        @call_ptr(win_sym("gdi32.dll", "SetTextColor"), fb.dc, colorref(c))
+        @call_ptr(win_sym("user32.dll", "DrawTextW"), fb.dc, ws, 0 - 1, r, flags)
+    fb_dc_unclip(fb, saved)
+    return
+
+dfn fb_font_h(fb: Fb) -> Int:
+    return fb.fontH
+
+// --- presenting ---
+
+// fb_present blits the composed frame into the window and validates it.
+dfn fb_present(win: Win, fb: Fb) -> Unit:
+    if win.hwnd == 0:
+        win.dirty = 0
+        return
+    [unlock-memory-partial]:
+        var dc = @call_ptr(win_sym("user32.dll", "GetDC"), win.hwnd)
+        @call_ptr(win_sym("gdi32.dll", "BitBlt"), dc, 0, 0, fb.w, fb.h, fb.dc, 0, 0, 13369376)
+        @call_ptr(win_sym("user32.dll", "ReleaseDC"), win.hwnd, dc)
+        @call_ptr(win_sym("user32.dll", "ValidateRect"), win.hwnd, win_null())
+    win.dirty = 0
+    return

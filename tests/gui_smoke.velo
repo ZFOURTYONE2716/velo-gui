@@ -1,5 +1,5 @@
 // Opens a window for 1.2 s and closes it from a timer: no input needed.
-import "../src/gui.velo"
+import "pkg:gui"
 
 var a = app_new_timed("velo gui smoke", 480, 320, 1200)
 println("window ok " + str(a.ok) + " hwnd " + str(a.hwnd != 0) + " " + a.err)

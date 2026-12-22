@@ -1,0 +1,135 @@
+// gui/widget: the widget record and the small registry helpers. A widget
+// is plain data owned by the Window; per-frame state (hover, pressed,
+// focus) lives in the same record so drawing and hit-testing read one
+// source of truth.
+
+import "paint.velo"
+
+const WK_LABEL = 1
+const WK_BUTTON = 2
+const WK_INPUT = 3
+const WK_LIST = 4
+const WK_PANEL = 5
+const WK_CHECKBOX = 6
+const WK_DROPDOWN = 7
+const WK_RADIO = 8
+const WK_SLIDER = 9
+const WK_PROGRESS = 10
+const WK_TEXTAREA = 11
+const WK_BOX = 12
+const WK_TABS = 13
+const WK_MULTILIST = 14
+const WK_SPINNER = 15
+
+struct Widget:
+    id: Int
+    kind: Int
+    text: Str
+    x: Int
+    y: Int
+    w: Int
+    h: Int
+    cb: Ptr
+    hover: Int
+    pressed: Int
+    focus: Int
+    value: Str
+    items: [Str]
+    sel: Int
+    cursor: Int
+    anchor: Int
+    scroll: Int
+    visible: Int
+    checked: Int
+    open: Int
+    group: Int
+    parent: Int
+    rad: Int
+    bg: Int
+    fg: Int
+    border: Int
+    opa: Int
+    ax: Int
+    ay: Int
+    mx: Int
+    my: Int
+    picked: [Int]
+    pad: Int
+    tip: Str
+    lines: [Int]
+    linesKey: Int
+
+// wg_null is the empty pointer without allocating anything.
+dfn wg_null() -> Ptr:
+    [unlock-memory-partial]:
+        return @pfrombits(0)
+
+dfn wg_new(id: Int, kind: Int, text: Str, x: Int, y: Int, w: Int, h: Int) -> Widget:
+    var nul = wg_null()
+    return Widget(id, kind, text, x, y, w, h, nul, 0, 0, 0, "", make_array(0, ""), 0, 0, 0, 0, 1, 0, 0, 0, 0, 0 - 1, 0 - 1, 0 - 1, 0 - 1, 100, 0, 0, 0, 0, make_array(0, 0), 0 - 1, "", make_array(0, 0), 0 - 1)
+
+// --- per-widget style overrides ---
+// The theme is the stylesheet; rad/bg/fg/border/opa are inline styles. They
+// are -1 when unset (colors are non-negative ARGB values; opacity defaults
+// to 100), so the wg_* resolvers pick the override or the theme default and
+// every painter reads one rule.
+
+dfn wg_rad(g: Widget, def: Int) -> Int:
+    if g.rad >= 0:
+        return g.rad
+    return def
+
+// wg_pad is the inner padding of a container: an override or the theme's.
+dfn wg_pad(g: Widget, def: Int) -> Int:
+    if g.pad >= 0:
+        return g.pad
+    return def
+
+// wg_fade applies the widget opacity to a color. Shapes composite the alpha
+// directly; text colors are flattened by the painter with col_over.
+dfn wg_fade(g: Widget, c: Int) -> Int:
+    if g.opa >= 100:
+        return c
+    return col_fade(c, g.opa)
+
+dfn wg_bg(g: Widget, def: Int) -> Int:
+    var c = def
+    if g.bg >= 0:
+        c = g.bg
+    return wg_fade(g, c)
+
+dfn wg_fg(g: Widget, def: Int) -> Int:
+    var c = def
+    if g.fg >= 0:
+        c = g.fg
+    return wg_fade(g, c)
+
+dfn wg_border(g: Widget, def: Int) -> Int:
+    var c = def
+    if g.border >= 0:
+        c = g.border
+    return wg_fade(g, c)
+
+// wg_hit: a panel, a box and a progress bar are decoration - they never
+// swallow clicks meant for the controls drawn on top of them.
+dfn wg_hit(g: Widget, x: Int, y: Int) -> Bool:
+    if g.visible == 0 or g.kind == WK_PANEL or g.kind == WK_PROGRESS or g.kind == WK_BOX or g.kind == WK_SPINNER:
+        return false
+    return x >= g.x and y >= g.y and x < g.x + g.w and y < g.y + g.h
+
+dfn wg_focusable(g: Widget) -> Bool:
+    return g.kind == WK_BUTTON or g.kind == WK_INPUT or g.kind == WK_LIST or g.kind == WK_CHECKBOX or g.kind == WK_DROPDOWN or g.kind == WK_RADIO or g.kind == WK_SLIDER or g.kind == WK_TEXTAREA or g.kind == WK_TABS or g.kind == WK_MULTILIST
+
+// wg_picked is whether row i is in a multi-select list's selection.
+dfn wg_picked(g: Widget, i: Int) -> Bool:
+    var k = 0
+    while k < len(g.picked):
+        if g.picked[k] == i:
+            return true
+        k = k + 1
+    return false
+
+// wg_editable marks the widgets that hold editable text (shared by the
+// keyboard, clipboard and mouse paths).
+dfn wg_editable(g: Widget) -> Bool:
+    return g.kind == WK_INPUT or g.kind == WK_TEXTAREA

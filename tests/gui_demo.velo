@@ -1,0 +1,70 @@
+// The front API in action: only UI and styling, no Win32 plumbing.
+// Timed so it closes itself (3 s) - run it with: velocode run gui_demo.velo
+import "pkg:gui"
+
+// The app's state lives in a heap cell: callbacks get it as their second
+// argument (Velo has no closures to capture it).
+var clicks = @alloc(8)
+[unlock-memory-partial]:
+    @store_u64(clicks, 0)
+
+dfn on_click(id: Int, user: Ptr) -> Unit:
+    [unlock-memory-partial]:
+        @store_u64(user, @load_u64(user) + 1)
+    return
+
+var w = ui_window_timed("Velo GUI Demo", 720, 480, 3000)
+ui_theme(w, "dark")
+ui_user(w, clicks)
+
+// A panel is a card; children are placed on top of it with a layout cursor
+// that advances by each widget's measured height.
+ui_panel(w, "Controls", 16, 12, 336, 330)
+var col = ui_col(32, 46, 10)
+ui_label_in(w, col, "Velocode UI - pure Velo on Win32/GDI")
+var demoBtn = 0
+[unlock-memory-partial]:
+    demoBtn = ui_button_in(w, col, "Click me", @addr(on_click))
+ui_tooltip(w, demoBtn, "Counts every click")
+ui_check_in(w, col, "Enable updates", ui_cb_none())
+ui_radio_in(w, col, "Fast", 1, ui_cb_none())
+ui_radio_in(w, col, "Accurate", 1, ui_cb_none())
+ui_input_in(w, col, "", 280)
+[unlock-memory-partial]:
+    ui_dropdown_in(w, col, ["Compact", "Comfortable", "Spacious"], 280, @addr(on_click))
+ui_spacer(col, 4)
+ui_put(w, col, ui_label_int(w, "Clicks: ", col.x, col.y, clicks))
+
+ui_label(w, "Items", 372, 24)
+ui_list(w, ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"], 372, 48, 300, 228)
+ui_label(w, "Detail", 372, 288)
+ui_slider(w, 372, 312, 300, 60, ui_cb_none())
+ui_label(w, "Loading", 372, 348)
+ui_progress(w, 372, 372, 300, 35)
+
+// A panel box is a container: the returned layout is inset by the panel and
+// its widgets are clipped to the card (a nested group, not just a backdrop).
+var box = ui_panel_box(w, "Nested group", 16, 352, 336, 100)
+ui_label_in(w, box, "Widgets inside a card")
+[unlock-memory-partial]:
+    ui_button_in(w, box, "Inner action", @addr(on_click))
+
+// Styling is per widget: size, position, radius and colors, like a tiny CSS.
+var pill = ui_label(w, "STYLED", 372, 420)
+ui_size(w, pill, 92, 28)
+ui_bg(w, pill, col_css("#5b8cff"))
+ui_fg(w, pill, col_css("#ffffff"))
+ui_radius(w, pill, 14)
+var accent = ui_button(w, "Accent", 480, 418, ui_cb_none())
+ui_size(w, accent, 120, 32)
+ui_radius(w, accent, 16)
+ui_bg(w, accent, col_css("#ff6f61"))
+ui_border(w, accent, col_css("#ffaa8c"))
+
+ui_label(w, "Tab focuses, Space/Enter activates, arrows move, Esc closes.", 24, 300)
+ui_label(w, "In the field: Shift+arrows or drag selects, Ctrl+A/C/X/V edit.", 24, 326)
+ui_run(w)
+var n = 0
+[unlock-memory-partial]:
+    n = @load_u64(clicks)
+println("demo done, clicks=" + str(n))

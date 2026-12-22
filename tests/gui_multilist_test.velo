@@ -1,0 +1,124 @@
+// Multi-select list test, fully headless: click / Ctrl+click / Shift+click,
+// keyboard focus with Shift extension, Space toggle and the painted rows.
+import "pkg:gui"
+import "std:test"
+
+var lastId = @alloc(8)
+[unlock-memory-partial]:
+    @store_u64(lastId, 0)
+
+dfn on_click(id: Int, user: Ptr) -> Unit:
+    [unlock-memory-partial]:
+        @store_u64(user, id)
+    return
+
+dfn last_id(p: Ptr) -> Int:
+    var n = 0
+    [unlock-memory-partial]:
+        n = @load_u64(p)
+    return n
+
+dfn picked_count(w: Window, id: Int) -> Int:
+    return len(ui_picked(w, id))
+
+var w = ui_window_offscreen(400, 300)
+ui_theme(w, "dark")
+ui_user(w, lastId)
+var st = ui_style_get(w)
+var rowH = st.rowH
+var ml = 0
+[unlock-memory-partial]:
+    ml = ui_multilist(w, ["a", "b", "c", "d"], 20, 20, 200, 160, @addr(on_click))
+ui_frame(w)
+
+dfn row_y(i: Int, rh: Int) -> Int:
+    return 20 + 4 + i * rh + rh / 2
+
+// plain click selects exactly one row
+ui_click(w, 40, row_y(1, rowH))
+ui_frame(w)
+assert_eq_int(len(ui_picked(w, ml)), 1, "one row picked")
+assert_true(ui_is_picked(w, ml, 1), "the clicked row is picked")
+assert_eq_int(last_id(lastId), ml, "the callback fired")
+assert_eq_int(ui_find(w, ml).sel, 1, "the focused row follows")
+
+// Ctrl+click adds another row
+w.win.ctrl = 1
+ui_click(w, 40, row_y(3, rowH))
+ui_frame(w)
+w.win.ctrl = 0
+assert_eq_int(len(ui_picked(w, ml)), 2, "ctrl+click adds a row")
+assert_true(ui_is_picked(w, ml, 3), "the second row is picked")
+
+// Ctrl+click again removes it
+w.win.ctrl = 1
+ui_click(w, 40, row_y(3, rowH))
+ui_frame(w)
+w.win.ctrl = 0
+assert_eq_int(len(ui_picked(w, ml)), 1, "ctrl+click toggles off")
+
+// Shift+click extends from the anchor (a plain click sets it)
+ui_click(w, 40, row_y(1, rowH))
+ui_frame(w)
+w.win.shift = 1
+ui_click(w, 40, row_y(3, rowH))
+ui_frame(w)
+w.win.shift = 0
+assert_eq_int(len(ui_picked(w, ml)), 3, "shift+click selects the range")
+assert_true(ui_is_picked(w, ml, 1), "range start")
+assert_true(ui_is_picked(w, ml, 2), "range middle")
+assert_true(ui_is_picked(w, ml, 3), "range end")
+
+// a plain click collapses back to one row
+ui_click(w, 40, row_y(0, rowH))
+ui_frame(w)
+assert_eq_int(len(ui_picked(w, ml)), 1, "plain click collapses")
+assert_true(ui_is_picked(w, ml, 0), "row 0 picked")
+
+// keyboard: Down moves and selects, Shift+Down extends
+ui_focus(w, ml)
+w.win.keyDown = 1
+ui_frame(w)
+assert_eq_int(ui_find(w, ml).sel, 1, "down moves the focus")
+assert_true(ui_is_picked(w, ml, 1), "down selects the focused row")
+w.win.shift = 1
+w.win.keyDown = 1
+ui_frame(w)
+w.win.shift = 0
+assert_eq_int(len(ui_picked(w, ml)), 2, "shift+down extends")
+assert_true(ui_is_picked(w, ml, 2), "the extended row is picked")
+
+// Space toggles the focused row
+w.win.space = 1
+ui_frame(w)
+assert_eq_int(len(ui_picked(w, ml)), 1, "space toggles off")
+w.win.space = 1
+ui_frame(w)
+assert_eq_int(len(ui_picked(w, ml)), 2, "space toggles on")
+
+// Home/End jump and select
+w.win.home = 1
+ui_frame(w)
+assert_eq_int(ui_find(w, ml).sel, 0, "home goes to the first row")
+assert_true(ui_is_picked(w, ml, 0), "home selects it")
+w.win.end = 1
+ui_frame(w)
+assert_eq_int(ui_find(w, ml).sel, 3, "end goes to the last row")
+assert_true(ui_is_picked(w, ml, 3), "end selects it")
+
+// direct API
+ui_pick_clear(w, ml)
+assert_eq_int(picked_count(w, ml), 0, "cleared")
+ui_pick_set(w, ml, 2, 1)
+ui_pick_toggle(w, ml, 2)
+assert_eq_int(picked_count(w, ml), 0, "toggle removes")
+ui_pick_toggle(w, ml, 2)
+assert_eq_int(picked_count(w, ml), 1, "toggle adds")
+
+// painted: a picked row is the accent, an unpicked one is not
+ui_frame(w)
+var g = ui_find(w, ml)
+assert_eq_int(fb_get(w.fb, g.x + 120, row_y(2, rowH)), st.accent, "picked row painted accent")
+assert_true(fb_get(w.fb, g.x + 120, row_y(0, rowH)) != st.accent, "unpicked row not accent")
+
+println("gui_multilist_test: ok")

@@ -1,0 +1,141 @@
+// Slider + progress test, fully headless: mouse-to-value mapping, drag,
+// keyboard steps, callback firing only on change, and the painted track,
+// fill and thumb pixels.
+import "pkg:gui"
+import "std:test"
+
+// The callback's only state is a heap cell passed as the user pointer
+// (Velo has no closures).
+var fired = @alloc(8)
+[unlock-memory-partial]:
+    @store_u64(fired, 0)
+
+dfn on_slide(id: Int, user: Ptr) -> Unit:
+    [unlock-memory-partial]:
+        @store_u64(user, @load_u64(user) + 1)
+    return
+
+dfn fired_count(p: Ptr) -> Int:
+    var n = 0
+    [unlock-memory-partial]:
+        n = @load_u64(p)
+    return n
+
+var w = ui_window_offscreen(420, 220)
+ui_theme(w, "dark")
+ui_user(w, fired)
+var st = ui_style_get(w)
+var s = ui_slider(w, 20, 20, 200, 0, ui_cb_none())
+var pr = ui_progress(w, 20, 80, 200, 50)
+ui_frame(w)
+
+assert_eq_int(ui_slider_value(w, s), 0, "slider starts at its value")
+assert_eq_int(ui_progress_value(w, pr), 50, "progress starts at its value")
+
+// --- a click maps x onto the value (thumb radius inset at both ends) ---
+var g = ui_find(w, s)
+var r = 8
+var x0 = g.x + r
+var span = g.w - r * 2
+var cy = g.y + g.h / 2
+ui_click(w, x0 + span / 2, cy)
+ui_frame(w)
+assert_eq_int(ui_slider_value(w, s), 50, "a click in the middle is 50")
+
+ui_click(w, x0, cy)
+ui_frame(w)
+assert_eq_int(ui_slider_value(w, s), 0, "a click on the left end is 0")
+
+ui_click(w, x0 + span, cy)
+ui_frame(w)
+assert_eq_int(ui_slider_value(w, s), 100, "a click on the right end is 100")
+
+// --- the callback fires on change only ---
+var s2 = ui_slider(w, 20, 120, 200, 0, ui_cb_none())
+var s3 = 0
+[unlock-memory-partial]:
+    s3 = ui_slider(w, 20, 150, 200, 0, @addr(on_slide))
+var before = fired_count(fired)
+ui_click(w, x0 + span / 2, ui_find(w, s3).y + 8)
+ui_frame(w)
+assert_eq_int(fired_count(fired), before + 1, "a click that changes the value fires once")
+ui_click(w, x0 + span / 2, ui_find(w, s3).y + 8)
+ui_frame(w)
+assert_eq_int(fired_count(fired), before + 1, "a click on the same value fires nothing")
+
+// --- holding the button and moving drags the thumb ---
+var gy = ui_find(w, s2).y + 8
+w.win.down = 1
+w.win.downX = x0 + span / 4
+w.win.downY = gy
+ui_move(w, x0 + span / 4, gy)
+ui_frame(w)
+assert_eq_int(ui_slider_value(w, s2), 25, "pressing a quarter in is 25")
+ui_move(w, x0 + span * 3 / 4, gy)
+ui_frame(w)
+assert_eq_int(ui_slider_value(w, s2), 75, "dragging to three quarters is 75")
+w.win.down = 0
+ui_frame(w)
+
+// --- keyboard steps on the focused slider ---
+ui_focus(w, s2)
+ui_slider_set(w, s2, 50)
+ui_key(w, VK_RIGHT)
+ui_frame(w)
+assert_eq_int(ui_slider_value(w, s2), 51, "right steps by one")
+w.win.shift = 1
+ui_key(w, VK_RIGHT)
+ui_frame(w)
+w.win.shift = 0
+assert_eq_int(ui_slider_value(w, s2), 61, "shift+right steps by ten")
+ui_key(w, VK_HOME)
+ui_frame(w)
+assert_eq_int(ui_slider_value(w, s2), 0, "home goes to 0")
+ui_key(w, VK_NEXT)
+ui_frame(w)
+assert_eq_int(ui_slider_value(w, s2), 10, "pagedown steps by ten")
+ui_key(w, VK_END)
+ui_frame(w)
+assert_eq_int(ui_slider_value(w, s2), 100, "end goes to 100")
+ui_key(w, VK_PRIOR)
+ui_frame(w)
+assert_eq_int(ui_slider_value(w, s2), 90, "pageup steps back by ten")
+
+// --- painted track: filled left of the value, track right of it ---
+// move the pointer off the widgets: hover lightens the thumb
+ui_move(w, 4, 4)
+ui_slider_set(w, s2, 50)
+ui_frame(w)
+var cy2 = ui_find(w, s2).y + ui_find(w, s2).h / 2
+var p1 = fb_get(w.fb, x0 + span / 4, cy2)
+var p2 = fb_get(w.fb, x0 + span * 3 / 4, cy2)
+assert_eq_int(p1, st.accent, "the filled part is accent")
+assert_eq_int(p2, st.border, "the empty part is the track")
+
+// --- the thumb is a ring with an accent dot at its center ---
+assert_eq_int(fb_get(w.fb, x0 + span / 2, cy2), st.accent, "thumb dot is accent")
+assert_eq_int(fb_get(w.fb, x0 + span / 2 + 3, cy2), st.surface, "thumb ring is surface")
+
+// --- progress: the fill ends exactly at the percentage ---
+ui_frame(w)
+assert_eq_int(fb_get(w.fb, 20 + 200 / 4, 80 + 6), st.accent, "progress fill at 25%")
+assert_eq_int(fb_get(w.fb, 20 + 200 * 3 / 4, 80 + 6), st.border, "progress track at 75%")
+ui_progress_set(w, pr, 100)
+ui_frame(w)
+assert_eq_int(fb_get(w.fb, 20 + 200 - 4, 80 + 6), st.accent, "progress at 100 fills to the end")
+
+// --- light theme still paints a slider ---
+ui_theme(w, "light")
+ui_frame(w)
+var stl = ui_style_get(w)
+assert_eq_int(fb_get(w.fb, x0 + span / 4, cy2), stl.accent, "light theme fills with its accent")
+
+// --- a slider is a pointer target, a progress bar is not ---
+ui_move(w, ui_find(w, s2).x + 10, cy2)
+ui_frame(w)
+assert_eq_int(ui_cursor(w), 1, "a slider shows the hand cursor")
+ui_move(w, 30, 86)
+ui_frame(w)
+assert_eq_int(ui_hover_id(w), 0, "the progress bar is never hit-tested")
+
+println("gui_slider_test: ok")
