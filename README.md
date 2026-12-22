@@ -90,9 +90,10 @@ ui_input_in(w, card, "Type here", 280)
 ui_run(w)
 ```
 
-Taking a function address with `@addr(on_click)` is an unsafe operation, so
-the statement that passes it sits under `[unlock-memory-partial]:` (or
-`unsafe:`). Widgets that take no callback use `ui_cb_none()`.
+Taking a function address with `@addr(on_click)` is a manual-memory operation,
+so the statement that passes it sits under `[unlock-memory-partial]:` (manual
+memory in Velocode is checked, not unchecked: the block still goes through the
+compiler's pointer checks). Widgets that take no callback use `ui_cb_none()`.
 
 To build a standalone windowed executable, put `[GUI-APP]` on the first line
 of the entry file. The compiler then emits a Windows GUI-subsystem PE with no
