@@ -445,6 +445,7 @@ dfn ui_progress(w: Window, x: Int, y: Int, width: Int, val: Int) -> Int:
     var id = ui_next_id(w)
     var g = wg_new(id, WK_PROGRESS, "", x, y, width, win_scale(w.win, 12))
     g.sel = ui_pct(val)
+    g.pctCache = str(g.sel) + "%"
     return ui_add(w, g)
 
 dfn ui_progress_in(w: Window, l: Layout, width: Int, val: Int) -> Int:
@@ -572,7 +573,9 @@ dfn ui_progress_value(w: Window, id: Int) -> Int:
     return ui_find(w, id).sel
 
 dfn ui_progress_set(w: Window, id: Int, v: Int) -> Unit:
-    ui_find(w, id).sel = ui_pct(v)
+    var g = ui_find(w, id)
+    g.sel = ui_pct(v)
+    g.pctCache = str(g.sel) + "%"
     win_invalidate(w.win)
     return
 
@@ -2220,6 +2223,54 @@ dfn ui_process(w: Window):
         i = i + 1
     return
 
+// --- allocation-free number drawing -----------------------------------------
+dfn ui_digit_str(d: Int) -> Str:
+    if d == 0:
+        return "0"
+    if d == 1:
+        return "1"
+    if d == 2:
+        return "2"
+    if d == 3:
+        return "3"
+    if d == 4:
+        return "4"
+    if d == 5:
+        return "5"
+    if d == 6:
+        return "6"
+    if d == 7:
+        return "7"
+    if d == 8:
+        return "8"
+    return "9"
+
+dfn ui_uint_width(fb: Fb, v: Int, bold: Int) -> Int:
+    var div = 1
+    var x = v
+    while x >= 10:
+        x = x / 10
+        div = div * 10
+    var w = 0
+    while div > 0:
+        w = w + fb_text_width(fb, ui_digit_str((v / div) % 10), bold)
+        div = div / 10
+    return w
+
+dfn ui_draw_uint(fb: Fb, x: Int, y: Int, v: Int, c: Int, bold: Int) -> Int:
+    if v < 0:
+        x = x + fb_text(fb, x, y, "-", c, bold)
+        v = 0 - v
+    var div = 1
+    var q = v
+    while q >= 10:
+        q = q / 10
+        div = div * 10
+    while div > 0:
+        x = x + fb_text(fb, x, y, ui_digit_str((v / div) % 10), c, bold)
+        div = div / 10
+    return x
+
 // --- drawing ---
 
 dfn ui_draw_label(w: Window, g: Widget) -> Unit:
@@ -2229,7 +2280,15 @@ dfn ui_draw_label(w: Window, g: Widget) -> Unit:
         var v = 0
         [unlock-memory-partial]:
             v = @load_u64(g.cb)
-        text = g.text + str(v)
+        if g.bg < 0:
+            var cnum = col_over(wg_fg(g, st.text), st.bg)
+            var nx = g.x + fb_text(w.fb, g.x, g.y, g.text, cnum, 0)
+            ui_draw_uint(w.fb, nx, g.y, v, cnum, 0)
+            return
+        if g.liveKey != v or len(g.liveText) == 0:
+            g.liveText = g.text + str(v)
+            g.liveKey = v
+        text = g.liveText
     // a label with an explicit background becomes a badge: the text is
     // centered in the box instead of drawn from its top-left
     if g.bg >= 0:
@@ -2460,10 +2519,12 @@ dfn ui_draw_progress_header(w: Window, g: Widget, pct: Int) -> Unit:
     var st = w.st
     var labelW = g.w
     if pct != 0:
-        var ptxt = str(g.sel) + "%"
-        var pw = fb_text_width(w.fb, ptxt, 0)
-        fb_text_in(w.fb, g.x, g.y, g.w, st.fontH + 4, ptxt, wg_fg(g, st.accent), 0, 2)
-        labelW = g.w - pw - 8
+        var ptxtW = ui_uint_width(w.fb, g.sel, 0) + fb_text_width(w.fb, "%", 0)
+        var ptxtX = g.x + g.w - ptxtW
+        var pcol = wg_fg(g, st.accent)
+        var endX = ui_draw_uint(w.fb, ptxtX, g.y, g.sel, pcol, 0)
+        fb_text(w.fb, endX, g.y, "%", pcol, 0)
+        labelW = g.w - ptxtW - 8
         if labelW < 0:
             labelW = 0
     if len(g.text) > 0 and labelW > 0:
@@ -2526,6 +2587,13 @@ dfn ui_draw_progress_nodes(w: Window, g: Widget) -> Unit:
         cy = g.y + st.fontH + 8 + r
         labelY = g.y
     var cur = g.pcur
+    if len(g.nums) != n:
+        var ncache: [Str] = make_array(0, "")
+        var nk = 0
+        while nk < n:
+            push(ncache, str(nk + 1))
+            nk = nk + 1
+        g.nums = ncache
     // inset the first and last node by half their label width so the edge
     // labels stay inside the widget
     var insetL = r
@@ -2576,14 +2644,14 @@ dfn ui_draw_progress_nodes(w: Window, g: Widget) -> Unit:
                 if milestone != 0:
                     fb_circle(w.fb, cx, cy, r * 35 / 100, wg_bg(g, st.accent))
                 else:
-                    var num = str(i + 1)
+                    var num = g.nums[i]
                     var nw = fb_text_width(w.fb, num, 0)
                     fb_text(w.fb, cx - nw / 2, cy - st.fontH / 2, num, wg_fg(g, st.accent), 0)
                 labelC = wg_fg(g, st.text)
             else:
                 fb_ring(w.fb, cx, cy, r - ringW / 2, ringW, wg_border(g, st.border))
                 if milestone == 0:
-                    var num2 = str(i + 1)
+                    var num2 = g.nums[i]
                     var nw2 = fb_text_width(w.fb, num2, 0)
                     fb_text(w.fb, cx - nw2 / 2, cy - st.fontH / 2, num2, wg_fg(g, st.muted), 0)
         var tw = fb_text_width(w.fb, g.items[i], 0)
@@ -2994,9 +3062,22 @@ dfn ui_run(w: Window) -> Int:
 
 // ui_run_timed runs the message loop; ms = 0 means until the window closes.
 // It is the only place that touches the OS loop - the front script does not.
+dfn ui_has_anim(w: Window) -> Int:
+    var i = 0
+    while i < len(w.widgets):
+        var g = w.widgets[i]
+        if g.visible != 0:
+            if g.kind == WK_SPINNER:
+                return 1
+            if g.kind == WK_PROGRESS and g.pstyle == PG_STRIPES and g.pphase < 0:
+                return 1
+        i = i + 1
+    return 0
+
 dfn ui_run_timed(w: Window, ms: Int) -> Int:
     w.startNs = @time_ns()
     var running = 1
+    var lastFrame = 0 - 1000000
     while running == 1:
         if win_poll(w.win) == 0:
             running = 0
@@ -3004,9 +3085,19 @@ dfn ui_run_timed(w: Window, ms: Int) -> Int:
             if w.fb.w != w.win.width or w.fb.h != w.win.height:
                 ui_resize(w, w.win.width, w.win.height)
                 w.win.dirty = 1
-            ui_frame(w)
-            if w.win.dirty == 0:
-                @sleep_ms(8)
+            var anim = ui_has_anim(w)
+            var draw = 0
+            if w.win.dirty != 0:
+                draw = 1
+            else:
+                if anim != 0:
+                    var now = @time_ns() / 1000000
+                    if now - lastFrame >= 33:
+                        draw = 1
+            if draw != 0:
+                ui_frame(w)
+                lastFrame = @time_ns() / 1000000
+            @sleep_ms(8)
             if ms > 0 and (@time_ns() - w.startNs) / 1000000 >= ms:
                 running = 0
             if w.win.quit != 0:

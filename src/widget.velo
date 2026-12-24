@@ -63,6 +63,11 @@ struct Widget:
     pstyle: Int
     pcur: Int
     pphase: Int
+    pctCache: Str
+    pctKey: Int
+    nums: [Str]
+    liveText: Str
+    liveKey: Int
 
 // wg_null is the empty pointer without allocating anything.
 dfn wg_null() -> Ptr:
@@ -71,7 +76,7 @@ dfn wg_null() -> Ptr:
 
 dfn wg_new(id: Int, kind: Int, text: Str, x: Int, y: Int, w: Int, h: Int) -> Widget:
     var nul = wg_null()
-    return Widget(id, kind, text, x, y, w, h, nul, 0, 0, 0, "", make_array(0, ""), 0, 0, 0, 0, 1, 0, 0, 0, 0, 0 - 1, 0 - 1, 0 - 1, 0 - 1, 100, 0, 0, 0, 0, make_array(0, 0), 0 - 1, "", make_array(0, 0), 0 - 1, 0, 0, 0 - 1)
+    return Widget(id, kind, text, x, y, w, h, nul, 0, 0, 0, "", make_array(0, ""), 0, 0, 0, 0, 1, 0, 0, 0, 0, 0 - 1, 0 - 1, 0 - 1, 0 - 1, 100, 0, 0, 0, 0, make_array(0, 0), 0 - 1, "", make_array(0, 0), 0 - 1, 0, 0, 0 - 1, "", 0 - 1, make_array(0, ""), "", 0 - 2)
 
 // --- per-widget style overrides ---
 // The theme is the stylesheet; rad/bg/fg/border/opa are inline styles. They
