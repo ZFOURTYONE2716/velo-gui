@@ -1,6 +1,6 @@
 // Text area test, fully headless: multi-line editing, Enter as a newline,
 // line-based Home/End, wrapped lines, caret mapping by mouse and scrolling.
-import "pkg:gui"
+import "pkg:gui" as gui
 import "std:test"
 
 // counts pixels in a rect that differ from the field's fill
@@ -16,64 +16,64 @@ dfn count_text_pixels(fb: Fb, base: Int, x0: Int, y0: Int, x1: Int, y1: Int) -> 
         y = y + 1
     return n
 
-var w = ui_window_offscreen(420, 400)
-ui_theme(w, "dark")
-var st = ui_style_get(w)
-var ta = ui_textarea(w, "first\nsecond", 20, 20, 300, 100)
-ui_frame(w)
-assert_eq_str(ui_text(w, ta), "first\nsecond", "initial value")
+var w = gui.window_offscreen(420, 400)
+gui.theme(w, "dark")
+var st = gui.style_get(w)
+var ta = gui.textarea(w, "first\nsecond", 20, 20, 300, 100)
+gui.frame(w)
+assert_eq_str(gui.text(w, ta), "first\nsecond", "initial value")
 
 // a click focuses the field and puts the caret where it hit
-ui_click(w, 20 + st.pad + 2, 20 + st.pad + 2)
-ui_frame(w)
-assert_eq_int(ui_sel_start(w, ta), 0, "click at the start")
-assert_eq_int(ui_sel_end(w, ta), 0, "a click leaves no range")
-ui_type(w, 88)
-ui_frame(w)
-assert_eq_str(ui_text(w, ta), "Xfirst\nsecond", "typed at the caret")
+gui.click(w, 20 + st.pad + 2, 20 + st.pad + 2)
+gui.frame(w)
+assert_eq_int(gui.sel_start(w, ta), 0, "click at the start")
+assert_eq_int(gui.sel_end(w, ta), 0, "a click leaves no range")
+gui.type_text(w, 88)
+gui.frame(w)
+assert_eq_str(gui.text(w, ta), "Xfirst\nsecond", "typed at the caret")
 
 // Enter inserts a newline instead of activating anything
 w.win.enter = 1
-ui_frame(w)
-assert_eq_str(ui_text(w, ta), "X\nfirst\nsecond", "enter inserts a newline")
+gui.frame(w)
+assert_eq_str(gui.text(w, ta), "X\nfirst\nsecond", "enter inserts a newline")
 
 // Enter leaves the caret at the start of the new line, so Home/End act there
 w.win.home = 1
-ui_frame(w)
-ui_type(w, 72)
-ui_frame(w)
-assert_eq_str(ui_text(w, ta), "X\nHfirst\nsecond", "home goes to the line start")
+gui.frame(w)
+gui.type_text(w, 72)
+gui.frame(w)
+assert_eq_str(gui.text(w, ta), "X\nHfirst\nsecond", "home goes to the line start")
 w.win.end = 1
-ui_frame(w)
-ui_type(w, 69)
-ui_frame(w)
-assert_eq_str(ui_text(w, ta), "X\nHfirstE\nsecond", "end goes to the line end")
+gui.frame(w)
+gui.type_text(w, 69)
+gui.frame(w)
+assert_eq_str(gui.text(w, ta), "X\nHfirstE\nsecond", "end goes to the line end")
 
 // Down moves to the next line, Home to its start, Backspace joins the lines
 w.win.keyDown = 1
-ui_frame(w)
+gui.frame(w)
 w.win.home = 1
-ui_frame(w)
+gui.frame(w)
 w.win.back = 1
-ui_frame(w)
-assert_eq_str(ui_text(w, ta), "X\nHfirstEsecond", "backspace at line start joins")
+gui.frame(w)
+assert_eq_str(gui.text(w, ta), "X\nHfirstEsecond", "backspace at line start joins")
 
 // shift+End selects the rest of the line
 w.win.shift = 1
 w.win.end = 1
-ui_frame(w)
+gui.frame(w)
 w.win.shift = 0
-assert_eq_str(ui_sel_text(w, ta), "second", "shift+end selects to the line end")
+assert_eq_str(gui.sel_text(w, ta), "second", "shift+end selects to the line end")
 
 // select-all / clear share the input's machinery
-ui_select_all(w, ta)
-assert_eq_str(ui_sel_text(w, ta), "X\nHfirstEsecond", "select all")
-ui_clear_sel(w, ta)
-assert_eq_int(ui_sel_start(w, ta), 0, "clear selection")
+gui.select_all(w, ta)
+assert_eq_str(gui.sel_text(w, ta), "X\nHfirstEsecond", "select all")
+gui.clear_sel(w, ta)
+assert_eq_int(gui.sel_start(w, ta), 0, "clear selection")
 
 // --- wrapping: a long line wraps inside the field width ---
-var ta3 = ui_textarea(w, "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww", 20, 160, 120, 90)
-ui_frame(w)
+var ta3 = gui.textarea(w, "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww", 20, 160, 120, 90)
+gui.frame(w)
 var lineH = st.fontH + 4
 var ty0 = 160 + st.pad
 var row1 = count_text_pixels(w.fb, st.surface, 22, ty0, 130, ty0 + st.fontH)
@@ -82,18 +82,18 @@ assert_true(row1 > 0, "first wrapped row has text")
 assert_true(row2 > 0, "second wrapped row has text")
 
 // a click on the second visual row maps past the first row's characters
-ui_click(w, 60, ty0 + lineH + 2)
-ui_frame(w)
-assert_true(ui_sel_start(w, ta3) > 10, "click on a wrapped row maps into it")
+gui.click(w, 60, ty0 + lineH + 2)
+gui.frame(w)
+assert_true(gui.sel_start(w, ta3) > 10, "click on a wrapped row maps into it")
 
 // --- vertical scrolling: the caret's line is kept in view ---
-var ta4 = ui_textarea(w, "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8", 20, 270, 200, 100)
-ui_frame(w)
-assert_eq_int(ui_find(w, ta4).scroll, 4, "scroll follows the caret to the last line")
-ui_click(w, 25, 270 + st.pad + 2)
-ui_frame(w)
+var ta4 = gui.textarea(w, "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8", 20, 270, 200, 100)
+gui.frame(w)
+assert_eq_int(gui.find(w, ta4).scroll, 4, "scroll follows the caret to the last line")
+gui.click(w, 25, 270 + st.pad + 2)
+gui.frame(w)
 w.win.keyUp = 4
-ui_frame(w)
-assert_eq_int(ui_find(w, ta4).scroll, 0, "moving the caret up scrolls back")
+gui.frame(w)
+assert_eq_int(gui.find(w, ta4).scroll, 0, "moving the caret up scrolls back")
 
 println("gui_textarea_test: ok")

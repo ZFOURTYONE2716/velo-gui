@@ -1,9 +1,10 @@
-// Opens a window for 1.2 s and closes it from a timer: no input needed.
-import "pkg:gui"
+// Opens a window briefly and closes itself: quick smoke check for the package.
+import "pkg:gui" as gui
 
-var a = app_new_timed("velo gui smoke", 480, 320, 1200)
-println("window ok " + str(a.ok) + " hwnd " + str(a.hwnd != 0) + " " + a.err)
-if a.ok:
-    app_set_text(a, "Hello from Velo (closes itself)")
-    var code = app_run(a)
+let w = gui.window_timed("velo gui smoke", 480, 320, 600)
+println("window ok " + str(gui.ok(w)) + " hwnd " + str(gui.hwnd(w) != 0) + " " + gui.error(w))
+if gui.ok(w):
+    gui.title(w, "Hello from Velo (closes itself)")
+    gui.label(w, "clean GUI API", 20, 20)
+    let code = gui.run(w)
     println("loop exit " + str(code))

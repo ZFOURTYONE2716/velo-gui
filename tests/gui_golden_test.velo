@@ -6,16 +6,13 @@
 // GDI text anti-aliasing depends on the installed font version, so a
 // cross-machine golden would be flaky. Determinism + theme separation is
 // the part that must hold everywhere.
-import "pkg:gui"
+import "pkg:gui" as gui
 import "std:test"
 
-var clicks = @alloc(8)
-[unlock-memory-partial]:
-    @store_u64(clicks, 0)
+var clicks = gui.state_new(0)
 
 dfn on_click(id: Int, user: Ptr) -> Unit:
-    [unlock-memory-partial]:
-        @store_u64(user, @load_u64(user) + 1)
+    gui.state_add(user, 1)
     return
 
 // hash_fb is FNV-1a over every pixel.
@@ -31,42 +28,41 @@ dfn hash_fb(fb: Fb) -> Int:
     return h
 
 dfn render(theme: Str, clicks: Ptr) -> Int:
-    var w = ui_window_offscreen(520, 570)
-    ui_theme(w, theme)
-    ui_user(w, clicks)
-    ui_panel(w, "Controls", 16, 12, 488, 128)
-    var col = ui_col(32, 40, 8)
-    ui_label_in(w, col, "Velocode UI")
-    [unlock-memory-partial]:
-        ui_button_in(w, col, "Click me", @addr(on_click))
-    ui_check_in(w, col, "Enable updates", ui_cb_none())
-    var rad = ui_radio(w, "Fast", 300, 44, 1, ui_cb_none())
-    ui_radio(w, "Accurate", 300, 76, 1, ui_cb_none())
-    ui_radio_set(w, rad)
-    var inp = ui_input_in(w, col, "hello", 240)
-    ui_label(w, "Items", 32, 156)
-    var lst = ui_list(w, ["alpha", "beta", "gamma", "delta", "epsilon"], 32, 176, 300, 140)
-    ui_set_sel(w, lst, 2)
-    ui_panel(w, "Live", 348, 152, 156, 164)
-    ui_label_int(w, "Clicks: ", 360, 176, clicks)
-    ui_label(w, "Theme: " + theme, 360, 204)
-    ui_slider(w, 32, 328, 220, 40, ui_cb_none())
-    ui_progress(w, 264, 328, 224, 65)
-    var pp = ui_panel_box(w, "Progress", 16, 372, 488, 182)
-    var gc1 = ui_col(pp.x, pp.y, 10)
-    ui_put(w, gc1, ui_progress_steps(w, gc1.x, gc1.y, 220, ["Checkout", "Shipping", "Payment"], 1))
-    ui_put(w, gc1, ui_progress_label(w, ui_progress(w, gc1.x, gc1.y, 220, 40), "Progress"))
-    var gind = ui_progress_indeterminate(w, gc1.x, gc1.y, 220)
-    ui_progress_label(w, gind, "Working")
-    ui_progress_phase(w, gind, 0)
-    ui_put(w, gc1, gind)
-    var gc2 = ui_col(pp.x + 240, pp.y, 10)
-    ui_put(w, gc2, ui_progress_milestones(w, gc2.x, gc2.y, 220, ["One", "Two", "Three"], 1))
-    ui_put(w, gc2, ui_progress_time(w, gc2.x, gc2.y, 220, 60, "Updating...", "30 sec left"))
+    var w = gui.window_offscreen(520, 570)
+    gui.theme(w, theme)
+    gui.user(w, clicks)
+    gui.panel(w, "Controls", 16, 12, 488, 128)
+    var col = gui.column(32, 40, 8)
+    gui.label_in(w, col, "Velocode UI")
+    gui.button_in(w, col, "Click me", on_click)
+    gui.check_in(w, col, "Enable updates", gui.cb_none())
+    var rad = gui.radio(w, "Fast", 300, 44, 1, gui.cb_none())
+    gui.radio(w, "Accurate", 300, 76, 1, gui.cb_none())
+    gui.radio_set(w, rad)
+    var inp = gui.input_in(w, col, "hello", 240)
+    gui.label(w, "Items", 32, 156)
+    var lst = gui.list(w, ["alpha", "beta", "gamma", "delta", "epsilon"], 32, 176, 300, 140)
+    gui.set_sel(w, lst, 2)
+    gui.panel(w, "Live", 348, 152, 156, 164)
+    gui.label_int(w, "Clicks: ", 360, 176, clicks)
+    gui.label(w, "Theme: " + theme, 360, 204)
+    gui.slider(w, 32, 328, 220, 40, gui.cb_none())
+    gui.progress(w, 264, 328, 224, 65)
+    var pp = gui.panel_box(w, "Progress", 16, 372, 488, 182)
+    var gc1 = gui.column(pp.x, pp.y, 10)
+    gui.put(w, gc1, gui.progress_steps(w, gc1.x, gc1.y, 220, ["Checkout", "Shipping", "Payment"], 1))
+    gui.put(w, gc1, gui.progress_label(w, gui.progress(w, gc1.x, gc1.y, 220, 40), "Progress"))
+    var gind = gui.progress_indeterminate(w, gc1.x, gc1.y, 220)
+    gui.progress_label(w, gind, "Working")
+    gui.progress_phase(w, gind, 0)
+    gui.put(w, gc1, gind)
+    var gc2 = gui.column(pp.x + 240, pp.y, 10)
+    gui.put(w, gc2, gui.progress_milestones(w, gc2.x, gc2.y, 220, ["One", "Two", "Three"], 1))
+    gui.put(w, gc2, gui.progress_time(w, gc2.x, gc2.y, 220, 60, "Updating...", "30 sec left"))
     // no focused input: its caret blinks on a clock and would make the
     // hash depend on when the test ran; the indeterminate stripes have a
     // frozen phase for the same reason
-    ui_frame(w)
+    gui.frame(w)
     return hash_fb(w.fb)
 
 var d1 = render("dark", clicks)

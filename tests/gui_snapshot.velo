@@ -4,16 +4,13 @@
 //
 // The PNG is written by this test itself (8-bit RGBA, stored deflate
 // blocks), so the snapshot depends on nothing beyond the package and std:fs.
-import "pkg:gui"
+import "pkg:gui" as gui
 import "std:fs"
 
-var clicks = @alloc(8)
-[unlock-memory-partial]:
-    @store_u64(clicks, 0)
+var clicks = gui.state_new(0)
 
 dfn on_click(id: Int, user: Ptr) -> Unit:
-    [unlock-memory-partial]:
-        @store_u64(user, @load_u64(user) + 1)
+    gui.state_add(user, 1)
     return
 
 // --- minimal PNG writer (8-bit RGBA, stored deflate blocks) ---
@@ -130,42 +127,41 @@ dfn png_from_rgba(w: Int, h: Int, rgba: [Int]) -> [Int]:
     return out
 
 dfn shot(theme: Str, path: Str, clicks: Ptr) -> Unit:
-    var w = ui_window_offscreen(760, 640)
-    ui_theme(w, theme)
-    ui_user(w, clicks)
-    ui_panel(w, "Controls", 16, 12, 320, 352)
-    var col = ui_col(32, 44, 10)
-    ui_label_in(w, col, "Velocode UI")
+    var w = gui.window_offscreen(760, 640)
+    gui.theme(w, theme)
+    gui.user(w, clicks)
+    gui.panel(w, "Controls", 16, 12, 320, 352)
+    var col = gui.column(32, 44, 10)
+    gui.label_in(w, col, "Velocode UI")
     var b = 0
-    [unlock-memory-partial]:
-        b = ui_button_in(w, col, "Click me", @addr(on_click))
-    var c = ui_check_in(w, col, "Enable updates", ui_cb_none())
-    ui_set_checked(w, c, true)
-    var r1 = ui_radio_in(w, col, "Fast", 1, ui_cb_none())
-    var r2 = ui_radio_in(w, col, "Accurate", 1, ui_cb_none())
-    ui_radio_set(w, r2)
-    ui_input_in(w, col, "hello", 260)
-    var ddx = ui_dropdown_in(w, col, ["Compact", "Comfortable", "Spacious"], 260, ui_cb_none())
-    ui_set_sel(w, ddx, 1)
-    ui_label_int(w, "Clicks: ", col.x, col.y, clicks)
-    var itemsPanel = ui_panel(w, "Items", 352, 12, 192, 330)
-    var ib = ui_panel_body(w, itemsPanel)
-    var lst = ui_list_in(w, ib, ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"], 168, 282)
-    ui_set_sel(w, lst, 1)
-    var pp = ui_panel_box(w, "Progress styles", 16, 372, 728, 192)
-    var pc1 = ui_col(pp.x, pp.y, 10)
-    ui_put(w, pc1, ui_progress_steps(w, pc1.x, pc1.y, 340, ["Checkout", "Shipping", "Payment", "Confirm"], 1))
-    ui_put(w, pc1, ui_progress_label(w, ui_progress(w, pc1.x, pc1.y, 340, 50), "Your Progress..."))
-    var indet = ui_progress_indeterminate(w, pc1.x, pc1.y, 340)
-    ui_progress_label(w, indet, "Your Progress...")
-    ui_progress_phase(w, indet, 0)
-    ui_put(w, pc1, indet)
-    var pc2 = ui_col(pp.x + 360, pp.y, 10)
-    ui_put(w, pc2, ui_progress_milestones(w, pc2.x, pc2.y, 340, ["Customer", "Shipping", "Payment", "Confirm", "Success"], 2))
-    ui_put(w, pc2, ui_progress_time(w, pc2.x, pc2.y, 340, 50, "Updating...", "30 sec left"))
-    ui_slider(w, 32, 588, 260, 45, ui_cb_none())
-    ui_move(w, ui_find(w, b).x + 10, ui_find(w, b).y + 8)
-    ui_frame(w)
+    b = gui.button_in(w, col, "Click me", on_click)
+    var c = gui.check_in(w, col, "Enable updates", gui.cb_none())
+    gui.set_checked(w, c, true)
+    var r1 = gui.radio_in(w, col, "Fast", 1, gui.cb_none())
+    var r2 = gui.radio_in(w, col, "Accurate", 1, gui.cb_none())
+    gui.radio_set(w, r2)
+    gui.input_in(w, col, "hello", 260)
+    var ddx = gui.dropdown_in(w, col, ["Compact", "Comfortable", "Spacious"], 260, gui.cb_none())
+    gui.set_sel(w, ddx, 1)
+    gui.label_int(w, "Clicks: ", col.x, col.y, clicks)
+    var itemsPanel = gui.panel(w, "Items", 352, 12, 192, 330)
+    var ib = gui.panel_body(w, itemsPanel)
+    var lst = gui.list_in(w, ib, ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"], 168, 282)
+    gui.set_sel(w, lst, 1)
+    var pp = gui.panel_box(w, "Progress styles", 16, 372, 728, 192)
+    var pc1 = gui.column(pp.x, pp.y, 10)
+    gui.put(w, pc1, gui.progress_steps(w, pc1.x, pc1.y, 340, ["Checkout", "Shipping", "Payment", "Confirm"], 1))
+    gui.put(w, pc1, gui.progress_label(w, gui.progress(w, pc1.x, pc1.y, 340, 50), "Your Progress..."))
+    var indet = gui.progress_indeterminate(w, pc1.x, pc1.y, 340)
+    gui.progress_label(w, indet, "Your Progress...")
+    gui.progress_phase(w, indet, 0)
+    gui.put(w, pc1, indet)
+    var pc2 = gui.column(pp.x + 360, pp.y, 10)
+    gui.put(w, pc2, gui.progress_milestones(w, pc2.x, pc2.y, 340, ["Customer", "Shipping", "Payment", "Confirm", "Success"], 2))
+    gui.put(w, pc2, gui.progress_time(w, pc2.x, pc2.y, 340, 50, "Updating...", "30 sec left"))
+    gui.slider(w, 32, 588, 260, 45, gui.cb_none())
+    gui.move(w, gui.find(w, b).x + 10, gui.find(w, b).y + 8)
+    gui.frame(w)
     var rgba: [Int] = make_array(0, 0)
     var y = 0
     while y < w.fb.h:

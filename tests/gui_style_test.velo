@@ -1,28 +1,28 @@
 // Per-widget styling test, fully headless: width/height, position, corner
 // radius, colors and the reusable Look class, checked through the painted
 // pixels and the widget record.
-import "pkg:gui"
+import "pkg:gui" as gui
 import "std:test"
 
-var w = ui_window_offscreen(340, 320)
-ui_theme(w, "dark")
-var st = ui_style_get(w)
+var w = gui.window_offscreen(340, 320)
+gui.theme(w, "dark")
+var st = gui.style_get(w)
 var red = col(220, 60, 60)
 var green = col(60, 200, 90)
 var black = col(0, 0, 0)
 var white = col(255, 255, 255)
 
 // --- every property on one button ---
-var b = ui_button(w, "Styled", 20, 20, ui_cb_none())
-ui_size(w, b, 160, 48)
-ui_pos(w, b, 40, 30)
-ui_radius(w, b, 0)
-ui_bg(w, b, red)
-ui_fg(w, b, white)
-ui_border(w, b, green)
-ui_frame(w)
+var b = gui.button(w, "Styled", 20, 20, gui.cb_none())
+gui.size(w, b, 160, 48)
+gui.pos(w, b, 40, 30)
+gui.radius(w, b, 0)
+gui.bg(w, b, red)
+gui.fg(w, b, white)
+gui.border(w, b, green)
+gui.frame(w)
 
-var g = ui_find(w, b)
+var g = gui.find(w, b)
 assert_eq_int(g.x, 40, "position x")
 assert_eq_int(g.y, 30, "position y")
 assert_eq_int(g.w, 160, "width")
@@ -61,26 +61,26 @@ dfn count_dark_red(fb: Fb, x0: Int, y0: Int, x1: Int, y1: Int) -> Int:
     return n
 
 assert_true(count_light(w.fb, 42, 32, 198, 76) > 0, "white text painted")
-ui_fg(w, b, black)
-ui_frame(w)
+gui.fg(w, b, black)
+gui.frame(w)
 assert_true(count_dark_red(w.fb, 42, 32, 198, 76) > 0, "black text painted")
 
 // --- the radius rounds the shape ---
-var c = ui_button(w, "Round", 200, 130, ui_cb_none())
-ui_size(w, c, 80, 60)
-ui_radius(w, c, 24)
-ui_bg(w, c, green)
-ui_frame(w)
+var c = gui.button(w, "Round", 200, 130, gui.cb_none())
+gui.size(w, c, 80, 60)
+gui.radius(w, c, 24)
+gui.bg(w, c, green)
+gui.frame(w)
 assert_eq_int(fb_get(w.fb, 200, 130), st.bg, "big radius leaves the corner empty")
 assert_eq_int(fb_get(w.fb, 240, 160), green, "center is filled")
 
 // --- a label with a background is a badge ---
-var lb = ui_label(w, "Badge", 20, 130)
-ui_size(w, lb, 100, 30)
-ui_bg(w, lb, red)
-ui_fg(w, lb, white)
-ui_radius(w, lb, 15)
-ui_frame(w)
+var lb = gui.label(w, "Badge", 20, 130)
+gui.size(w, lb, 100, 30)
+gui.bg(w, lb, red)
+gui.fg(w, lb, white)
+gui.radius(w, lb, 15)
+gui.frame(w)
 assert_eq_int(fb_get(w.fb, 25, 145), red, "badge pill painted")
 
 // --- the Look class styles many widgets with one object ---
@@ -89,10 +89,10 @@ look.w = 120
 look.h = 40
 look.radius = 2
 look.bg = green
-var d = ui_button(w, "Class", 20, 190, ui_cb_none())
-ui_look(w, d, look)
-ui_frame(w)
-var dg = ui_find(w, d)
+var d = gui.button(w, "Class", 20, 190, gui.cb_none())
+gui.look(w, d, look)
+gui.frame(w)
+var dg = gui.find(w, d)
 assert_eq_int(dg.w, 120, "look width")
 assert_eq_int(dg.h, 40, "look height")
 assert_eq_int(dg.rad, 2, "look radius")
@@ -101,29 +101,29 @@ assert_eq_int(dg.fg, 0 - 1, "look leaves unset fields alone")
 assert_eq_int(fb_get(w.fb, 30, 210), green, "look applied when painted")
 
 // hover still shifts a styled background a little
-ui_move(w, 30, 210)
-ui_frame(w)
+gui.move(w, 30, 210)
+gui.frame(w)
 assert_true(fb_get(w.fb, 30, 210) != green, "hover shifts the custom background")
 
 // --- clearing goes back to the theme ---
-ui_clear_style(w, d)
-ui_frame(w)
-var dg2 = ui_find(w, d)
+gui.clear_style(w, d)
+gui.frame(w)
+var dg2 = gui.find(w, d)
 assert_eq_int(dg2.bg, 0 - 1, "cleared background")
 assert_eq_int(dg2.rad, 0 - 1, "cleared radius")
 assert_eq_int(dg2.w, 120, "clear keeps the geometry")
 
 // --- an input fill override ---
-var inp = ui_input(w, "abc", 200, 20, 100)
-ui_bg(w, inp, black)
-ui_frame(w)
+var inp = gui.input(w, "abc", 200, 20, 100)
+gui.bg(w, inp, black)
+gui.frame(w)
 assert_eq_int(fb_get(w.fb, 250, 20 + st.btnH - 6), black, "input fill override")
 
-// --- a size set before ui_put is what the layout measures ---
-var col2 = ui_col(10, 10, 5)
-var e = ui_button(w, "L", col2.x, col2.y, ui_cb_none())
-ui_size(w, e, 90, 44)
-ui_put(w, col2, e)
+// --- a size set before gui.put is what the layout measures ---
+var col2 = gui.column(10, 10, 5)
+var e = gui.button(w, "L", col2.x, col2.y, gui.cb_none())
+gui.size(w, e, 90, 44)
+gui.put(w, col2, e)
 assert_eq_int(col2.y, 10 + 44 + 5, "layout advances by the overridden height")
 
 // --- hex colors ---
@@ -136,21 +136,21 @@ assert_eq_int(col_a(col_fade(white, 0)), 0, "fade 0 is transparent")
 assert_eq_int(col_over(col_fade(white, 50), black), argb(255, 127, 127, 127), "text flattens onto its background")
 
 // a translucent button lets the window background through
-var ghost = ui_button(w, "Ghost", 20, 270, ui_cb_none())
-ui_size(w, ghost, 120, 40)
-ui_bg(w, ghost, col_hex(0xFF0000))
-ui_opacity(w, ghost, 50)
-ui_frame(w)
+var ghost = gui.button(w, "Ghost", 20, 270, gui.cb_none())
+gui.size(w, ghost, 120, 40)
+gui.bg(w, ghost, col_hex(0xFF0000))
+gui.opacity(w, ghost, 50)
+gui.frame(w)
 var gp = fb_get(w.fb, 140 - 6, 270 + 20)
 assert_true(col_r(gp) > col_r(st.bg), "translucent fill lifts the red channel")
 assert_true(col_r(gp) < 255, "translucent fill does not reach the full color")
 assert_eq_int(col_a(gp), 255, "the framebuffer stays opaque")
 
 // text opacity is flattened: never full white, but still painted
-var lb2 = ui_label(w, "Faded", 200, 270)
-ui_fg(w, lb2, white)
-ui_opacity(w, lb2, 50)
-ui_frame(w)
+var lb2 = gui.label(w, "Faded", 200, 270)
+gui.fg(w, lb2, white)
+gui.opacity(w, lb2, 50)
+gui.frame(w)
 var vis = 0
 var vy = 270
 while vy < 290:
@@ -167,11 +167,11 @@ assert_eq_int(count_light(w.fb, 200, 270, 260, 290), 0, "faded text never reache
 var ghostLook = look_new()
 ghostLook.bg = red
 ghostLook.opa = 50
-var gl = ui_button(w, "G", 200, 210, ui_cb_none())
-ui_look(w, gl, ghostLook)
-assert_eq_int(ui_find(w, gl).opa, 50, "look opacity applied")
-ui_clear_style(w, gl)
-assert_eq_int(ui_find(w, gl).opa, 100, "clear resets opacity")
+var gl = gui.button(w, "G", 200, 210, gui.cb_none())
+gui.look(w, gl, ghostLook)
+assert_eq_int(gui.find(w, gl).opa, 50, "look opacity applied")
+gui.clear_style(w, gl)
+assert_eq_int(gui.find(w, gl).opa, 100, "clear resets opacity")
 
 // --- CSS hex strings ---
 assert_eq_int(col_css("#eb4034"), col(235, 64, 52), "css hex")
@@ -184,9 +184,9 @@ fb_fill(w.fb, 0, 0, 4, 4, col_css("#eb4034"))
 assert_eq_int(fb_get(w.fb, 2, 2), col(235, 64, 52), "css hex paints")
 
 // --- padding override on a card ---
-var pn = ui_panel(w, "T", 20, 250, 200, 50)
-ui_padding(w, pn, 4)
-var pb = ui_panel_body(w, pn)
+var pn = gui.panel(w, "T", 20, 250, 200, 50)
+gui.padding(w, pn, 4)
+var pb = gui.panel_body(w, pn)
 assert_eq_int(pb.x, 24, "panel padding override (left)")
 assert_eq_int(pb.y, 250 + 4 + st.fontH + 4, "panel padding override (top)")
 

@@ -2,22 +2,19 @@
 // bounds shapes and GDI text; a panel body layout makes its children belong
 // to the panel, so they are clipped to it when drawn and cannot be clicked
 // outside it.
-import "pkg:gui"
+import "pkg:gui" as gui
 import "std:test"
 
-var hits = @alloc(8)
-[unlock-memory-partial]:
-    @store_u64(hits, 0)
+var hits = gui.state_new(0)
 
 dfn on_click(id: Int, user: Ptr) -> Unit:
-    [unlock-memory-partial]:
-        @store_u64(user, @load_u64(user) + 1)
+    gui.state_add(user, 1)
     return
 
-var w = ui_window_offscreen(400, 240)
-ui_theme(w, "dark")
-ui_user(w, hits)
-var st = ui_style_get(w)
+var w = gui.window_offscreen(400, 240)
+gui.theme(w, "dark")
+gui.user(w, hits)
+var st = gui.style_get(w)
 var red = col(255, 0, 0)
 var green = col(0, 255, 0)
 
@@ -78,18 +75,18 @@ assert_eq_int(outside, 0, "no text pixel right of the clip")
 
 // --- panel body layout ---
 fb_clear(w.fb, st.bg)
-var panel = ui_panel(w, "Group", 10, 10, 120, 80)
-var body = ui_panel_body(w, panel)
+var panel = gui.panel(w, "Group", 10, 10, 120, 80)
+var body = gui.panel_body(w, panel)
 assert_eq_int(body.parent, panel, "body layout belongs to the panel")
 assert_eq_int(body.x, 10 + st.pad, "body is inset horizontally")
 assert_true(body.y > 10 + st.pad, "body starts under the title")
 
 // a button laid out at the panel's right edge sticks out of it
 body.x = 10 + 120 - 10
-var btn = ui_button_in(w, body, "Edge", ui_cb_none())
-assert_eq_int(ui_find(w, btn).parent, panel, "ui_put assigns the parent")
-var bg = ui_find(w, btn)
-ui_frame(w)
+var btn = gui.button_in(w, body, "Edge", gui.cb_none())
+assert_eq_int(gui.find(w, btn).parent, panel, "gui.put assigns the parent")
+var bg = gui.find(w, btn)
+gui.frame(w)
 
 // the overhang is clipped away when painted...
 var overX = 10 + 120 + 4
@@ -99,46 +96,46 @@ assert_eq_int(fb_get(w.fb, overX, midY), st.bg, "overhang is not painted")
 assert_true(fb_get(w.fb, 10 + 120 - 6, midY) != st.bg, "inside part is painted")
 
 // and a click on the invisible overhang does not reach the button
-ui_click(w, overX, midY)
-ui_frame(w)
-assert_eq_int(ui_fired(w), 0, "click on the overhang is rejected")
-ui_click(w, 10 + 120 - 6, midY)
-ui_frame(w)
-assert_eq_int(ui_fired(w), 1, "click on the visible part fires")
+gui.click(w, overX, midY)
+gui.frame(w)
+assert_eq_int(gui.fired(w), 0, "click on the overhang is rejected")
+gui.click(w, 10 + 120 - 6, midY)
+gui.frame(w)
+assert_eq_int(gui.fired(w), 1, "click on the visible part fires")
 
 // --- nested panels clip by every ancestor ---
-var outer = ui_panel(w, "Outer", 10, 100, 220, 130)
-var ob = ui_panel_body(w, outer)
+var outer = gui.panel(w, "Outer", 10, 100, 220, 130)
+var ob = gui.panel_body(w, outer)
 // a narrow inner card: the button below is wider, so it overhangs it
-var innerL = ui_panel_box_in(w, ob, "Inner", 70, 84)
+var innerL = gui.panel_box_in(w, ob, "Inner", 70, 84)
 var inner = innerL.parent
 assert_true(inner != 0, "inner panel created")
-assert_eq_int(ui_find(w, inner).parent, outer, "inner panel belongs to outer")
-var nb = ui_button_in(w, innerL, "Nested", ui_cb_none())
-assert_eq_int(ui_find(w, nb).parent, inner, "nested button belongs to inner")
-var innerG = ui_find(w, inner)
-var nbG = ui_find(w, nb)
-var before = ui_fired(w)
+assert_eq_int(gui.find(w, inner).parent, outer, "inner panel belongs to outer")
+var nb = gui.button_in(w, innerL, "Nested", gui.cb_none())
+assert_eq_int(gui.find(w, nb).parent, inner, "nested button belongs to inner")
+var innerG = gui.find(w, inner)
+var nbG = gui.find(w, nb)
+var before = gui.fired(w)
 // clicks just past the inner panel's edge: inside the button, outside the card
 var nestX = innerG.x + innerG.w + 4
 var nestY = nbG.y + nbG.h / 2
 assert_true(nestX < nbG.x + nbG.w, "the button really overhangs")
-assert_true(nestX < ui_find(w, outer).x + ui_find(w, outer).w, "the overhang is inside the outer panel")
-ui_click(w, nestX, nestY)
-ui_frame(w)
-assert_eq_int(ui_fired(w), before, "click outside the inner panel is rejected")
-ui_click(w, innerG.x + innerG.w - 6, nestY)
-ui_frame(w)
-assert_eq_int(ui_fired(w), before + 1, "click inside the inner panel fires")
+assert_true(nestX < gui.find(w, outer).x + gui.find(w, outer).w, "the overhang is inside the outer panel")
+gui.click(w, nestX, nestY)
+gui.frame(w)
+assert_eq_int(gui.fired(w), before, "click outside the inner panel is rejected")
+gui.click(w, innerG.x + innerG.w - 6, nestY)
+gui.frame(w)
+assert_eq_int(gui.fired(w), before + 1, "click inside the inner panel fires")
 
 // a sibling placed in the outer body but outside the inner panel works
 ob.x = innerG.x + innerG.w + 10
 ob.y = innerG.y
-var sib = ui_button_in(w, ob, "Sib", ui_cb_none())
-var sibG = ui_find(w, sib)
-ui_click(w, sibG.x + 4, sibG.y + sibG.h / 2)
-ui_frame(w)
-assert_eq_int(ui_fired(w), before + 2, "sibling of the inner panel fires")
+var sib = gui.button_in(w, ob, "Sib", gui.cb_none())
+var sibG = gui.find(w, sib)
+gui.click(w, sibG.x + 4, sibG.y + sibG.h / 2)
+gui.frame(w)
+assert_eq_int(gui.fired(w), before + 2, "sibling of the inner panel fires")
 
 // every push was popped: the clip is back to the whole framebuffer
 assert_eq_int(fb_clip_x(w.fb), 0, "clip balanced x")

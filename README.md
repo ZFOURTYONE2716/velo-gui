@@ -59,42 +59,67 @@ with other modules in Velo's flat namespace.
 ## Quick start
 
 ```velo
-import "pkg:gui"
+import "pkg:gui" as gui
 
-// State lives in a heap cell handed to the window as the user pointer:
-// Velo has no closures, so callbacks receive (widget id, user pointer).
-var clicks = @alloc(8)
-[unlock-memory-partial]:
-    @store_u64(clicks, 0)
+// State lives in a safe cell managed by the package.
+let clicks = gui.state_new(0)
 
 dfn on_click(id: Int, user: Ptr) -> Unit:
-    [unlock-memory-partial]:
-        @store_u64(user, @load_u64(user) + 1)
+    gui.state_add(user, 1)
     return
 
-var w = ui_window("My app", 640, 420)
-ui_theme(w, "dark")
-ui_user(w, clicks)
+let w = gui.window("My app", 640, 420)
+gui.theme(w, "dark")
+gui.user(w, clicks)
 
-var card = ui_panel_box(w, "Controls", 16, 16, 320, 280)
-ui_label_in(w, card, "Hello from Velo")
-var btn = 0
-[unlock-memory-partial]:
-    btn = ui_button_in(w, card, "Click me", @addr(on_click))
-ui_tooltip(w, btn, "Counts every click")
-ui_put(w, card, ui_label_int(w, "Clicks: ", card.x, card.y, clicks))
-ui_check_in(w, card, "Enable updates", ui_cb_none())
-ui_radio_in(w, card, "Fast", 1, ui_cb_none())
-ui_radio_in(w, card, "Accurate", 1, ui_cb_none())
-ui_input_in(w, card, "Type here", 280)
+let card = gui.panel_box(w, "Controls", 16, 16, 320, 280)
+gui.label_in(w, card, "Hello from Velo")
+let btn = gui.button_in(w, card, "Click me", on_click)
+gui.tooltip(w, btn, "Counts every click")
+gui.put(w, card, gui.label_int(w, "Clicks: ", card.x, card.y, clicks))
+gui.check_in(w, card, "Enable updates", gui.cb_none())
+gui.radio_in(w, card, "Fast", 1, gui.cb_none())
+gui.radio_in(w, card, "Accurate", 1, gui.cb_none())
+gui.input_in(w, card, "Type here", 280)
 
-ui_run(w)
+gui.run(w)
 ```
 
-Taking a function address with `@addr(on_click)` is a manual-memory operation,
-so the statement that passes it sits under `[unlock-memory-partial]:` (manual
-memory in Velocode is checked, not unchecked: the block still goes through the
-compiler's pointer checks). Widgets that take no callback use `ui_cb_none()`.
+### Clean short API
+
+Use an alias import and drop the `ui_` prefix. The classic `ui_*` names
+remain available as compatible aliases, so existing code keeps working.
+
+```velo
+import "pkg:gui" as gui
+
+let w = gui.window("Demo", 800, 600)
+gui.theme(w, "dark")
+
+let col = gui.column(24, 24, 12)
+gui.label_in(w, col, "Hello")
+let btn = gui.button_in(w, col, "Click me", gui.cb_none())
+
+gui.tooltip(w, btn, "Ready")
+gui.run(w)
+```
+
+Common names: `window`, `window_timed`, `window_offscreen`, `close`, `title`,
+`theme`, `style`, `label`, `button`, `input`, `textarea`, `list`, `dropdown`,
+`checkbox`, `radio`, `slider`, `progress`, `tabs`, `panel`, `spinner`,
+`tooltip`, `column`, `row`, `stack`, `box`, `panel_box`, `put`, `check_in`,
+`button_in`, `label_in`, `input_in`, `list_in`, `run`, `frame`, `resize`.
+
+Callbacks receive the widget id and the window's user pointer. Top-level
+functions can be passed directly by name:
+
+```velo
+let btn = gui.button_in(w, card, "Click me", on_click)
+```
+
+Widgets that take no callback use `gui.cb_none()`. For callback state, use the
+safe helpers `gui.state_new(value)`, `gui.state_get(p)`, `gui.state_set(p, v)`,
+and `gui.state_add(p, delta)` instead of writing manual memory blocks.
 
 To build a standalone windowed executable, put `[GUI-APP]` on the first line
 of the entry file. The compiler then emits a Windows GUI-subsystem PE with no

@@ -2,47 +2,42 @@
 // widgets), row selection by mouse, dismissal, keyboard open/step/commit,
 // Esc closing the popup instead of the window, hover highlight, placement
 // above when there is no room below, and theme switching while open.
-import "pkg:gui"
+import "pkg:gui" as gui
 import "std:test"
 
-var picks = @alloc(8)
-[unlock-memory-partial]:
-    @store_u64(picks, 0)
+var picks = gui.state_new(0)
 
 dfn on_pick(id: Int, user: Ptr) -> Unit:
-    [unlock-memory-partial]:
-        @store_u64(user, @load_u64(user) + 1)
+    gui.state_add(user, 1)
     return
 
 dfn load(cell: Ptr) -> Int:
     var v = 0
-    [unlock-memory-partial]:
-        v = @load_u64(cell)
+    v = gui.state_get(cell)
     return v
 
-var w = ui_window_offscreen(420, 420)
-ui_theme(w, "dark")
-ui_user(w, picks)
-var st = ui_style_get(w)
+var w = gui.window_offscreen(420, 420)
+gui.theme(w, "dark")
+gui.user(w, picks)
+var st = gui.style_get(w)
 
 var items = ["alpha", "beta", "gamma", "delta"]
 var dd = 0
-[unlock-memory-partial]:
-    dd = ui_dropdown(w, items, 20, 20, 200, @addr(on_pick))
+dd = gui.dropdown(w, items, 20, 20, 200, on_pick)
 // a widget added after the dropdown, sitting exactly under the popup
-var under = ui_button(w, "under", 20, 70, ui_cb_none())
+var under = gui.button(w, "under", 20, 70, gui.cb_none())
 
 // --- closed: no popup, plain control ---
-assert_true(not ui_open(w, dd), "dropdown starts closed")
-ui_frame(w)
-var g = ui_find(w, dd)
+assert_true(not gui.open(w, dd), "dropdown starts closed")
+gui.frame(w)
+var g = gui.find(w, dd)
 var popY = g.y + g.h + 4
 assert_eq_int(fb_get(w.fb, g.x + 10, popY + 10), st.bg, "no popup while closed")
 
 // --- click the control opens the popup ---
-ui_click(w, g.x + 10, g.y + g.h / 2)
-ui_frame(w)
-assert_true(ui_open(w, dd), "click opened the popup")
+gui.click(w, g.x + 10, g.y + g.h / 2)
+gui.frame(w)
+assert_true(gui.open(w, dd), "click opened the popup")
 
 // --- the popup is an overlay: it covers the button added after it ---
 // row 0 is the highlight (scroll == sel == 0), so its center is accent;
@@ -52,75 +47,75 @@ assert_eq_int(fb_get(w.fb, g.x + 14, popY + 4 + st.rowH / 2), st.accent, "popup 
 assert_eq_int(fb_get(w.fb, g.x + 14, popY + 4 + st.rowH - 1), st.surface, "popup card background")
 
 // --- clicking a row selects it, fires once and closes ---
-var firedBefore = ui_fired(w)
-ui_click(w, g.x + 14, popY + 4 + 2 * st.rowH + st.rowH / 2)
-ui_frame(w)
-assert_eq_int(ui_sel(w, dd), 2, "clicked row became the selection")
-assert_true(not ui_open(w, dd), "selection closed the popup")
-assert_eq_int(ui_fired(w), firedBefore + 1, "selection fired the callback")
+var firedBefore = gui.fired(w)
+gui.click(w, g.x + 14, popY + 4 + 2 * st.rowH + st.rowH / 2)
+gui.frame(w)
+assert_eq_int(gui.sel(w, dd), 2, "clicked row became the selection")
+assert_true(not gui.open(w, dd), "selection closed the popup")
+assert_eq_int(gui.fired(w), firedBefore + 1, "selection fired the callback")
 assert_eq_int(load(picks), 1, "callback saw the user pointer")
 
 // --- a click outside only dismisses ---
-ui_click(w, g.x + 10, g.y + g.h / 2)
-ui_frame(w)
-assert_true(ui_open(w, dd), "reopened")
-ui_click(w, 350, 350)
-ui_frame(w)
-assert_true(not ui_open(w, dd), "outside click dismissed the popup")
-assert_eq_int(ui_sel(w, dd), 2, "dismissal kept the selection")
-assert_eq_int(ui_fired(w), firedBefore + 1, "dismissal fired nothing")
+gui.click(w, g.x + 10, g.y + g.h / 2)
+gui.frame(w)
+assert_true(gui.open(w, dd), "reopened")
+gui.click(w, 350, 350)
+gui.frame(w)
+assert_true(not gui.open(w, dd), "outside click dismissed the popup")
+assert_eq_int(gui.sel(w, dd), 2, "dismissal kept the selection")
+assert_eq_int(gui.fired(w), firedBefore + 1, "dismissal fired nothing")
 
 // --- keyboard: Enter opens, Down steps the highlight, Enter commits ---
-ui_set_sel(w, dd, 0)
-ui_focus(w, dd)
-ui_key(w, VK_RETURN)
-ui_frame(w)
-assert_true(ui_open(w, dd), "Enter opened the popup")
-ui_key(w, VK_DOWN)
-ui_frame(w)
-assert_eq_int(ui_find(w, dd).scroll, 1, "Down moved the highlight")
-ui_key(w, VK_RETURN)
-ui_frame(w)
-assert_eq_int(ui_sel(w, dd), 1, "Enter committed the highlight")
-assert_true(not ui_open(w, dd), "commit closed the popup")
-assert_eq_int(ui_fired(w), firedBefore + 2, "keyboard commit fired")
+gui.set_sel(w, dd, 0)
+gui.focus(w, dd)
+gui.key(w, VK_RETURN)
+gui.frame(w)
+assert_true(gui.open(w, dd), "Enter opened the popup")
+gui.key(w, VK_DOWN)
+gui.frame(w)
+assert_eq_int(gui.find(w, dd).scroll, 1, "Down moved the highlight")
+gui.key(w, VK_RETURN)
+gui.frame(w)
+assert_eq_int(gui.sel(w, dd), 1, "Enter committed the highlight")
+assert_true(not gui.open(w, dd), "commit closed the popup")
+assert_eq_int(gui.fired(w), firedBefore + 2, "keyboard commit fired")
 
 // --- Esc closes the popup, not the window ---
-ui_key(w, VK_RETURN)
-ui_frame(w)
-assert_true(ui_open(w, dd), "reopened for Esc")
-ui_key(w, VK_ESCAPE)
-ui_frame(w)
-assert_true(not ui_open(w, dd), "Esc closed the popup")
+gui.key(w, VK_RETURN)
+gui.frame(w)
+assert_true(gui.open(w, dd), "reopened for Esc")
+gui.key(w, VK_ESCAPE)
+gui.frame(w)
+assert_true(not gui.open(w, dd), "Esc closed the popup")
 assert_eq_int(w.win.quit, 0, "Esc did not quit the window")
 
 // --- Down on a closed dropdown opens it and steps ---
-ui_set_sel(w, dd, 0)
-ui_key(w, VK_DOWN)
-ui_frame(w)
-assert_true(ui_open(w, dd), "Down opened the popup")
-assert_eq_int(ui_find(w, dd).scroll, 1, "Down stepped the highlight")
+gui.set_sel(w, dd, 0)
+gui.key(w, VK_DOWN)
+gui.frame(w)
+assert_true(gui.open(w, dd), "Down opened the popup")
+assert_eq_int(gui.find(w, dd).scroll, 1, "Down stepped the highlight")
 
 // --- hover highlight on a non-selected row ---
-ui_move(w, g.x + 14, popY + 4 + 3 * st.rowH + st.rowH / 2)
-ui_frame(w)
+gui.move(w, g.x + 14, popY + 4 + 3 * st.rowH + st.rowH / 2)
+gui.frame(w)
 assert_eq_int(fb_get(w.fb, g.x + 14, popY + 4 + 3 * st.rowH + st.rowH / 2), st.surfaceHover, "hovered row highlight")
 
 // --- theme switch while open repaints the popup in the light palette ---
-ui_theme(w, "light")
-ui_frame(w)
-var lst = ui_style_get(w)
+gui.theme(w, "light")
+gui.frame(w)
+var lst = gui.style_get(w)
 assert_eq_int(fb_get(w.fb, g.x + 14, popY + 4 + st.rowH + st.rowH / 2), lst.accent, "popup repainted with the light accent")
 assert_true(lst.accent != st.accent, "light theme has a different accent")
 
 // --- placement: a dropdown near the bottom opens its popup upward ---
-ui_key(w, VK_ESCAPE)
-ui_frame(w)
-var low = ui_dropdown(w, items, 220, 380, 160, ui_cb_none())
-ui_click(w, 230, 395)
-ui_frame(w)
-assert_true(ui_open(w, low), "low dropdown opened")
-var lg = ui_find(w, low)
+gui.key(w, VK_ESCAPE)
+gui.frame(w)
+var low = gui.dropdown(w, items, 220, 380, 160, gui.cb_none())
+gui.click(w, 230, 395)
+gui.frame(w)
+assert_true(gui.open(w, low), "low dropdown opened")
+var lg = gui.find(w, low)
 var upY = lg.y - 4 - (4 * lst.rowH + 8)
 assert_true(upY >= 4, "popup placed above")
 assert_eq_int(fb_get(w.fb, lg.x + 14, upY + 4 + lst.rowH / 2), lst.accent, "popup painted above the control")

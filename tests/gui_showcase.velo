@@ -11,90 +11,85 @@
 // or build a standalone exe:
 //
 //   velocode build tests/gui_showcase.velo -o build/gui_showcase.exe
+import "pkg:gui" as gui
 import "pkg:gui"
 
 // Callback state lives in a heap cell handed to the window as the user
 // pointer (Velo has no closures to capture it).
-var clicks = @alloc(8)
-[unlock-memory-partial]:
-    @store_u64(clicks, 0)
+var clicks = gui.state_new(0)
 
 dfn on_click(id: Int, user: Ptr) -> Unit:
-    [unlock-memory-partial]:
-        @store_u64(user, @load_u64(user) + 1)
+    gui.state_add(user, 1)
     return
 
-var w = ui_window("Velocode UI Showcase", 880, 890)
-ui_theme(w, "dark")
-ui_user(w, clicks)
+var w = gui.window("Velocode UI Showcase", 880, 890)
+gui.theme(w, "dark")
+gui.user(w, clicks)
 
 // --- left: every widget, laid out by a panel body ---
 // The right cards stretch with the window; the form on the left keeps its
 // natural size (a resized window clips it at the edge rather than squashing
 // the widgets).
-var left = ui_panel_box(w, "Controls", 16, 16, 420, 648)
-ui_label_in(w, left, "Velocode UI - native Win32/GDI, pure Velo")
-ui_input_in(w, left, "Type here", 360)
+var left = gui.panel_box(w, "Controls", 16, 16, 420, 648)
+gui.label_in(w, left, "Velocode UI - native Win32/GDI, pure Velo")
+gui.input_in(w, left, "Type here", 360)
 var cm = 0
-[unlock-memory-partial]:
-    cm = ui_button_in(w, left, "Click me", @addr(on_click))
-ui_tooltip(w, cm, "Counts every click")
-ui_put(w, left, ui_label_int(w, "Clicks: ", left.x, left.y, clicks))
-ui_check_in(w, left, "Enable updates", ui_cb_none())
-ui_radio_in(w, left, "Fast", 1, ui_cb_none())
-ui_radio_in(w, left, "Accurate", 1, ui_cb_none())
-ui_radio_in(w, left, "Balanced", 1, ui_cb_none())
-ui_dropdown_in(w, left, ["Compact", "Comfortable", "Spacious"], 360, ui_cb_none())
-ui_slider_in(w, left, 360, 40, ui_cb_none())
+cm = gui.button_in(w, left, "Click me", on_click)
+gui.tooltip(w, cm, "Counts every click")
+gui.put(w, left, gui.label_int(w, "Clicks: ", left.x, left.y, clicks))
+gui.check_in(w, left, "Enable updates", gui.cb_none())
+gui.radio_in(w, left, "Fast", 1, gui.cb_none())
+gui.radio_in(w, left, "Accurate", 1, gui.cb_none())
+gui.radio_in(w, left, "Balanced", 1, gui.cb_none())
+gui.dropdown_in(w, left, ["Compact", "Comfortable", "Spacious"], 360, gui.cb_none())
+gui.slider_in(w, left, 360, 40, gui.cb_none())
 // a spinner and a progress bar side by side, centered in a flex row so the
 // dots sit on the bar's line instead of hanging below it
-var rbox = ui_box_in(w, left, 324, 30, 1, 10)
-ui_box_align(w, rbox, AL_CENTER)
-var rl = ui_box_body(w, rbox)
-ui_put(w, rl, ui_spinner(w, rl.x, rl.y, 20))
-ui_put(w, rl, ui_progress(w, rl.x, rl.y, 280, 65))
-ui_textarea_in(w, left, "A text area:\nlong lines wrap,\nEnter adds a line.", 360, 96)
+var rbox = gui.box_in(w, left, 324, 30, 1, 10)
+gui.box_align(w, rbox, AL_CENTER)
+var rl = gui.box_body(w, rbox)
+gui.put(w, rl, gui.spinner(w, rl.x, rl.y, 20))
+gui.put(w, rl, gui.progress(w, rl.x, rl.y, 280, 65))
+gui.textarea_in(w, left, "A text area:\nlong lines wrap,\nEnter adds a line.", 360, 96)
 
 // tabs: each page is a box, only the active page's widgets are shown
-var tabs = ui_tabs_in(w, left, ["General", "Advanced"], 360, 130, ui_cb_none())
-var tp0 = ui_tabs_page(w, tabs, 0)
-var tb0 = ui_box_body(w, tp0)
-ui_check_in(w, tb0, "Remember settings", ui_cb_none())
-[unlock-memory-partial]:
-    ui_button_in(w, tb0, "Apply", @addr(on_click))
-var tp1 = ui_tabs_page(w, tabs, 1)
-var tb1 = ui_box_body(w, tp1)
-ui_label_in(w, tb1, "Second page")
-ui_slider_in(w, tb1, 320, 30, ui_cb_none())
+var tabs = gui.tabs_in(w, left, ["General", "Advanced"], 360, 130, gui.cb_none())
+var tp0 = gui.tabs_page(w, tabs, 0)
+var tb0 = gui.box_body(w, tp0)
+gui.check_in(w, tb0, "Remember settings", gui.cb_none())
+gui.button_in(w, tb0, "Apply", on_click)
+var tp1 = gui.tabs_page(w, tabs, 1)
+var tb1 = gui.box_body(w, tp1)
+gui.label_in(w, tb1, "Second page")
+gui.slider_in(w, tb1, 320, 30, gui.cb_none())
 
 // --- right top: a list ---
-var items = ui_panel_box(w, "Items", 452, 16, 412, 300)
-ui_anchor(w, items.parent, AN_STRETCH, AN_FIXED)
-var lst = ui_list_in(w, items, ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"], 380, 100)
-ui_anchor(w, lst, AN_STRETCH, AN_FIXED)
+var items = gui.panel_box(w, "Items", 452, 16, 412, 300)
+gui.anchor(w, items.parent, AN_STRETCH, AN_FIXED)
+var lst = gui.list_in(w, items, ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"], 380, 100)
+gui.anchor(w, lst, AN_STRETCH, AN_FIXED)
 // multi-select: Ctrl+click toggles, Shift+click extends, Space toggles
-ui_label_in(w, items, "Multi-select:")
-var mlist = ui_multilist_in(w, items, ["one", "two", "three", "four", "five"], 380, 108, ui_cb_none())
-ui_anchor(w, mlist, AN_STRETCH, AN_FIXED)
+gui.label_in(w, items, "Multi-select:")
+var mlist = gui.multilist_in(w, items, ["one", "two", "three", "four", "five"], 380, 108, gui.cb_none())
+gui.anchor(w, mlist, AN_STRETCH, AN_FIXED)
 
 // --- right bottom: clipping + styling in action ---
-var live = ui_panel_box(w, "Nested clipping", 452, 332, 412, 330)
-ui_anchor(w, live.parent, AN_STRETCH, AN_FIXED)
-ui_label_in(w, live, "The inner card clips its child:")
-var inner = ui_panel_box_in(w, live, "Inner card", 160, 90)
-[unlock-memory-partial]:
-    ui_button_in(w, inner, "Wide button that overhangs", @addr(on_click))
-ui_spacer(live, 8)
+var live = gui.panel_box(w, "Nested clipping", 452, 332, 412, 330)
+gui.anchor(w, live.parent, AN_STRETCH, AN_FIXED)
+gui.label_in(w, live, "The inner card clips its child:")
+var inner = gui.panel_box_in(w, live, "Inner card", 160, 90)
+gui.button_in(w, inner, "Wide button that overhangs", on_click)
+gui.spacer(live, 8)
 
 // styling: width, height, radius, position and colors per widget.
-// A styled widget is placed with ui_put after the setters, so the layout
+// A styled widget is placed with gui.put after the setters, so the layout
 // advances by its final size.
-var pill = ui_label(w, "STYLED", live.x, live.y)
-ui_size(w, pill, 92, 28)
-ui_bg(w, pill, col_css("#5b8cff"))
-ui_fg(w, pill, col_css("#ffffff"))
-ui_radius(w, pill, 14)
-ui_put(w, live, pill)
+var pill = gui.label(w, "STYLED", live.x, live.y)
+gui.size(w, pill, 92, 28)
+gui.bg(w, pill, col_css("#5b8cff"))
+gui.fg(w, pill, col_css("#ffffff"))
+gui.radius(w, pill, 14)
+gui.put(w, live, pill)
 
 // a Look is a reusable style: set it once, apply it to any widget.
 // Colors take CSS hex strings, and opacity fades fill, border and text.
@@ -105,35 +100,34 @@ look.radius = 20
 look.bg = col_css("#9b59b6")
 look.fg = col_css("#ffffff")
 look.opa = 70
-var lookBtn = ui_button(w, "Look class", live.x, live.y, ui_cb_none())
-ui_look(w, lookBtn, look)
-ui_put(w, live, lookBtn)
+var lookBtn = gui.button(w, "Look class", live.x, live.y, gui.cb_none())
+gui.look(w, lookBtn, look)
+gui.put(w, live, lookBtn)
 
 // a flex row: the second button grows to fill whatever width the row has,
 // so resizing the window widens it live
-var fbx = ui_box_in(w, live, 380, 40, 1, 8)
-ui_fill(w, fbx)
-var fbl = ui_box_body(w, fbx)
-ui_put(w, fbl, ui_button(w, "A", fbl.x, fbl.y, ui_cb_none()))
-ui_put_grow(w, fbl, ui_button(w, "Grows with the window", fbl.x, fbl.y, ui_cb_none()), 1)
+var fbx = gui.box_in(w, live, 380, 40, 1, 8)
+gui.fill(w, fbx)
+var fbl = gui.box_body(w, fbx)
+gui.put(w, fbl, gui.button(w, "A", fbl.x, fbl.y, gui.cb_none()))
+gui.put_grow(w, fbl, gui.button(w, "Grows with the window", fbl.x, fbl.y, gui.cb_none()), 1)
 
-ui_label_in(w, live, "Esc or the X closes the window.")
+gui.label_in(w, live, "Esc or the X closes the window.")
 
 // --- bottom: the five progress bar styles ---
-var prog = ui_panel_box(w, "Progress styles", 16, 680, 848, 190)
-ui_anchor(w, prog.parent, AN_STRETCH, AN_STRETCH)
-var pg1 = ui_col(prog.x, prog.y, 10)
-ui_put(w, pg1, ui_progress_steps(w, pg1.x, pg1.y, 380, ["Checkout", "Shipping", "Payment", "Confirm"], 1))
-ui_put(w, pg1, ui_progress_label(w, ui_progress(w, pg1.x, pg1.y, 380, 50), "Your Progress..."))
-var indet = ui_progress_indeterminate(w, pg1.x, pg1.y, 380)
-ui_progress_label(w, indet, "Your Progress...")
-ui_put(w, pg1, indet)
-var pg2 = ui_col(prog.x + 420, prog.y, 10)
-ui_put(w, pg2, ui_progress_milestones(w, pg2.x, pg2.y, 380, ["Customer", "Shipping", "Payment", "Confirm", "Success"], 2))
-ui_put(w, pg2, ui_progress_time(w, pg2.x, pg2.y, 380, 50, "Updating...", "30 sec left"))
+var prog = gui.panel_box(w, "Progress styles", 16, 680, 848, 190)
+gui.anchor(w, prog.parent, AN_STRETCH, AN_STRETCH)
+var pg1 = gui.column(prog.x, prog.y, 10)
+gui.put(w, pg1, gui.progress_steps(w, pg1.x, pg1.y, 380, ["Checkout", "Shipping", "Payment", "Confirm"], 1))
+gui.put(w, pg1, gui.progress_label(w, gui.progress(w, pg1.x, pg1.y, 380, 50), "Your Progress..."))
+var indet = gui.progress_indeterminate(w, pg1.x, pg1.y, 380)
+gui.progress_label(w, indet, "Your Progress...")
+gui.put(w, pg1, indet)
+var pg2 = gui.column(prog.x + 420, prog.y, 10)
+gui.put(w, pg2, gui.progress_milestones(w, pg2.x, pg2.y, 380, ["Customer", "Shipping", "Payment", "Confirm", "Success"], 2))
+gui.put(w, pg2, gui.progress_time(w, pg2.x, pg2.y, 380, 50, "Updating...", "30 sec left"))
 
-ui_run(w)
+gui.run(w)
 var n = 0
-[unlock-memory-partial]:
-    n = @load_u64(clicks)
+n = gui.state_get(clicks)
 println("showcase closed, clicks=" + str(n))

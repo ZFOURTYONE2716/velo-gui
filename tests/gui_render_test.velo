@@ -1,29 +1,25 @@
 // Headless render + event test: no window, no desktop. It paints into the
 // DIB framebuffer and checks pixels and callback dispatch, so it is
 // deterministic on any machine.
-import "pkg:gui"
+import "pkg:gui" as gui
 import "std:test"
 
-var hits = @alloc(8)
-[unlock-memory-partial]:
-    @store_u64(hits, 0)
+var hits = gui.state_new(0)
 
 dfn on_click(id: Int, user: Ptr) -> Unit:
-    [unlock-memory-partial]:
-        @store_u64(user, @load_u64(user) + 1)
+    gui.state_add(user, 1)
     return
 
-var w = ui_window_offscreen(320, 320)
-ui_theme(w, "dark")
-var st = ui_style_get(w)
+var w = gui.window_offscreen(320, 320)
+gui.theme(w, "dark")
+var st = gui.style_get(w)
 var btn = 0
-[unlock-memory-partial]:
-    btn = ui_button(w, "", 20, 20, @addr(on_click))
-var lbl = ui_label(w, "Hello", 20, 70)
-var inp = ui_input(w, "abc", 20, 100, 200)
-var lst = ui_list(w, ["one", "two", "three"], 20, 140, 200, 150)
-ui_user(w, hits)
-ui_frame(w)
+btn = gui.button(w, "", 20, 20, on_click)
+var lbl = gui.label(w, "Hello", 20, 70)
+var inp = gui.input(w, "abc", 20, 100, 200)
+var lst = gui.list(w, ["one", "two", "three"], 20, 140, 200, 150)
+gui.user(w, hits)
+gui.frame(w)
 
 // the background is the theme background
 assert_eq_int(fb_get(w.fb, 2, 2), st.bg, "background")
@@ -44,43 +40,42 @@ while ty < 86:
     ty = ty + 1
 assert_eq_int(textHit, 1, "label text painted")
 // the list's selected row uses the accent color
-ui_set_sel(w, lst, 1)
-ui_frame(w)
+gui.set_sel(w, lst, 1)
+gui.frame(w)
 var rowY = 140 + 4 + st.rowH + (st.rowH - 2) / 2
 assert_eq_int(fb_get(w.fb, 30, rowY), st.accent, "selected list row")
 
 // a click on the button dispatches the callback exactly once
-ui_click(w, 25, 25)
-ui_frame(w)
-assert_eq_int(ui_fired(w), 1, "callback fired once")
+gui.click(w, 25, 25)
+gui.frame(w)
+assert_eq_int(gui.fired(w), 1, "callback fired once")
 var n = 0
-[unlock-memory-partial]:
-    n = @load_u64(hits)
+n = gui.state_get(hits)
 assert_eq_int(n, 1, "callback saw the user pointer")
 
 // typing goes into the focused input (click focuses it first)
-ui_click(w, 25, 105)
-ui_frame(w)
-ui_type(w, 88)
-ui_frame(w)
-assert_eq_str(ui_text(w, inp), "Xabc", "typed text inserted at the caret")
+gui.click(w, 25, 105)
+gui.frame(w)
+gui.type_text(w, 88)
+gui.frame(w)
+assert_eq_str(gui.text(w, inp), "Xabc", "typed text inserted at the caret")
 
 // backspace removes one UTF-8 code point
-ui_key(w, VK_BACK)
-ui_frame(w)
-assert_eq_str(ui_text(w, inp), "abc", "backspace removed one char")
+gui.key(w, VK_BACK)
+gui.frame(w)
+assert_eq_str(gui.text(w, inp), "abc", "backspace removed one char")
 
 // a second click away from the button does not fire it
-ui_click(w, 300, 310)
-ui_frame(w)
-assert_eq_int(ui_fired(w), 1, "click outside does not fire")
+gui.click(w, 300, 310)
+gui.frame(w)
+assert_eq_int(gui.fired(w), 1, "click outside does not fire")
 
 // layout cursor: slots advance by height + gap
-var lay = ui_stack(10, 20, 4)
-assert_eq_int(ui_slot(lay, 10), 20, "first slot")
-assert_eq_int(ui_slot(lay, 10), 34, "second slot")
+var lay = gui.stack(10, 20, 4)
+assert_eq_int(gui.slot(lay, 10), 20, "first slot")
+assert_eq_int(gui.slot(lay, 10), 34, "second slot")
 assert_eq_int(lay.y, 48, "cursor advanced")
-assert_eq_int(ui_slot_x(lay, 30), 10, "first column")
-assert_eq_int(ui_slot_x(lay, 30), 44, "second column")
+assert_eq_int(gui.slot_x(lay, 30), 10, "first column")
+assert_eq_int(gui.slot_x(lay, 30), 44, "second column")
 
 println("gui_render_test: ok")

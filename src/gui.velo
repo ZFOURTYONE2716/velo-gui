@@ -3033,3 +3033,499 @@ dfn app_set_text(a: App, s: Str) -> Unit:
 
 dfn app_run(a: App) -> Int:
     return ui_run_timed(a.win, a.ms)
+
+// short-name aliases (old ui_* names remain compatible)
+dfn window(title: Str, width: Int, height: Int) -> Window:
+    return ui_window(title, width, height)
+
+dfn window_timed(title: Str, width: Int, height: Int, ms: Int) -> Window:
+    return ui_window_timed(title, width, height, ms)
+
+dfn window_offscreen(width: Int, height: Int) -> Window:
+    return ui_window_offscreen(width, height)
+
+dfn ok(w: Window) -> Bool:
+    return ui_ok(w)
+
+dfn error(w: Window) -> Str:
+    return ui_error(w)
+
+dfn hwnd(w: Window) -> Int:
+    return ui_hwnd(w)
+
+dfn user(w: Window, p: Ptr) -> Unit:
+    return ui_user(w, p)
+
+dfn title(w: Window, title: Str) -> Unit:
+    return ui_title(w, title)
+
+dfn theme(w: Window, name: Str) -> Unit:
+    return ui_theme(w, name)
+
+dfn style(w: Window, st: Style) -> Unit:
+    return ui_style(w, st)
+
+dfn style_get(w: Window) -> Style:
+    return ui_style_get(w)
+
+dfn scale(w: Window, v: Int) -> Int:
+    return ui_scale(w, v)
+
+dfn run(w: Window) -> Int:
+    return ui_run(w)
+
+dfn run_timed(w: Window, ms: Int) -> Int:
+    return ui_run_timed(w, ms)
+
+dfn frame(w: Window) -> Unit:
+    return ui_frame(w)
+
+dfn resize(w: Window, cw: Int, ch: Int) -> Unit:
+    return ui_resize(w, cw, ch)
+
+dfn relayout(w: Window) -> Unit:
+    return ui_relayout(w)
+
+dfn layout(w: Window) -> Unit:
+    return ui_layout(w)
+
+dfn find(w: Window, id: Int) -> Widget:
+    return ui_find(w, id)
+
+dfn focus(w: Window, id: Int) -> Unit:
+    return ui_focus(w, id)
+
+dfn fired(w: Window) -> Int:
+    return ui_fired(w)
+
+dfn hover_id(w: Window) -> Int:
+    return ui_hover_id(w)
+
+dfn cursor(w: Window) -> Int:
+    return ui_cursor(w)
+
+dfn cursor_of(w: Window, id: Int) -> Int:
+    return ui_cursor_of(w, id)
+
+dfn label(w: Window, text: Str, x: Int, y: Int) -> Int:
+    return ui_label(w, text, x, y)
+
+dfn label_int(w: Window, prefix: Str, x: Int, y: Int, cell: Ptr) -> Int:
+    return ui_label_int(w, prefix, x, y, cell)
+
+dfn button(w: Window, text: Str, x: Int, y: Int, cb: Ptr) -> Int:
+    return ui_button(w, text, x, y, cb)
+
+dfn cb_none() -> Ptr:
+    return ui_cb_none()
+
+dfn input(w: Window, text: Str, x: Int, y: Int, width: Int) -> Int:
+    return ui_input(w, text, x, y, width)
+
+dfn textarea(w: Window, text: Str, x: Int, y: Int, width: Int, height: Int) -> Int:
+    return ui_textarea(w, text, x, y, width, height)
+
+dfn textarea_in(w: Window, l: Layout, text: Str, width: Int, height: Int) -> Int:
+    return ui_textarea_in(w, l, text, width, height)
+
+dfn list(w: Window, items: [Str], x: Int, y: Int, width: Int, height: Int) -> Int:
+    return ui_list(w, items, x, y, width, height)
+
+dfn multilist(w: Window, items: [Str], x: Int, y: Int, width: Int, height: Int, cb: Ptr) -> Int:
+    return ui_multilist(w, items, x, y, width, height, cb)
+
+dfn multilist_in(w: Window, l: Layout, items: [Str], width: Int, height: Int, cb: Ptr) -> Int:
+    return ui_multilist_in(w, l, items, width, height, cb)
+
+dfn picked(w: Window, id: Int) -> [Int]:
+    return ui_picked(w, id)
+
+dfn is_picked(w: Window, id: Int, i: Int) -> Bool:
+    return ui_is_picked(w, id, i)
+
+dfn pick_set(w: Window, id: Int, i: Int, on: Int) -> Unit:
+    return ui_pick_set(w, id, i, on)
+
+dfn pick_toggle(w: Window, id: Int, i: Int) -> Unit:
+    return ui_pick_toggle(w, id, i)
+
+dfn pick_clear(w: Window, id: Int) -> Unit:
+    return ui_pick_clear(w, id)
+
+dfn panel(w: Window, title: Str, x: Int, y: Int, width: Int, height: Int) -> Int:
+    return ui_panel(w, title, x, y, width, height)
+
+dfn spinner(w: Window, x: Int, y: Int, size: Int) -> Int:
+    return ui_spinner(w, x, y, size)
+
+dfn spinner_in(w: Window, l: Layout, size: Int) -> Int:
+    return ui_spinner_in(w, l, size)
+
+dfn spinner_phase(w: Window, id: Int, phase: Int) -> Int:
+    return ui_spinner_phase(w, id, phase)
+
+dfn tooltip(w: Window, id: Int, text: Str) -> Int:
+    return ui_tooltip(w, id, text)
+
+dfn checkbox(w: Window, text: Str, x: Int, y: Int, cb: Ptr) -> Int:
+    return ui_checkbox(w, text, x, y, cb)
+
+dfn radio(w: Window, text: Str, x: Int, y: Int, group: Int, cb: Ptr) -> Int:
+    return ui_radio(w, text, x, y, group, cb)
+
+dfn radio_in(w: Window, l: Layout, text: Str, group: Int, cb: Ptr) -> Int:
+    return ui_radio_in(w, l, text, group, cb)
+
+dfn slider(w: Window, x: Int, y: Int, width: Int, val: Int, cb: Ptr) -> Int:
+    return ui_slider(w, x, y, width, val, cb)
+
+dfn slider_in(w: Window, l: Layout, width: Int, val: Int, cb: Ptr) -> Int:
+    return ui_slider_in(w, l, width, val, cb)
+
+dfn progress(w: Window, x: Int, y: Int, width: Int, val: Int) -> Int:
+    return ui_progress(w, x, y, width, val)
+
+dfn progress_in(w: Window, l: Layout, width: Int, val: Int) -> Int:
+    return ui_progress_in(w, l, width, val)
+
+dfn progress_h(w: Window, g: Widget) -> Int:
+    return ui_progress_h(w, g)
+
+dfn progress_indeterminate(w: Window, x: Int, y: Int, width: Int) -> Int:
+    return ui_progress_indeterminate(w, x, y, width)
+
+dfn progress_indeterminate_in(w: Window, l: Layout, width: Int) -> Int:
+    return ui_progress_indeterminate_in(w, l, width)
+
+dfn progress_steps(w: Window, x: Int, y: Int, width: Int, labels: [Str], cur: Int) -> Int:
+    return ui_progress_steps(w, x, y, width, labels, cur)
+
+dfn progress_steps_in(w: Window, l: Layout, width: Int, labels: [Str], cur: Int) -> Int:
+    return ui_progress_steps_in(w, l, width, labels, cur)
+
+dfn progress_milestones(w: Window, x: Int, y: Int, width: Int, labels: [Str], cur: Int) -> Int:
+    return ui_progress_milestones(w, x, y, width, labels, cur)
+
+dfn progress_milestones_in(w: Window, l: Layout, width: Int, labels: [Str], cur: Int) -> Int:
+    return ui_progress_milestones_in(w, l, width, labels, cur)
+
+dfn progress_time(w: Window, x: Int, y: Int, width: Int, val: Int, label: Str, caption: Str) -> Int:
+    return ui_progress_time(w, x, y, width, val, label, caption)
+
+dfn progress_time_in(w: Window, l: Layout, width: Int, val: Int, label: Str, caption: Str) -> Int:
+    return ui_progress_time_in(w, l, width, val, label, caption)
+
+dfn pct(v: Int) -> Int:
+    return ui_pct(v)
+
+dfn dropdown(w: Window, items: [Str], x: Int, y: Int, width: Int, cb: Ptr) -> Int:
+    return ui_dropdown(w, items, x, y, width, cb)
+
+dfn dropdown_in(w: Window, l: Layout, items: [Str], width: Int, cb: Ptr) -> Int:
+    return ui_dropdown_in(w, l, items, width, cb)
+
+dfn tabs(w: Window, items: [Str], x: Int, y: Int, width: Int, height: Int, cb: Ptr) -> Int:
+    return ui_tabs(w, items, x, y, width, height, cb)
+
+dfn tabs_in(w: Window, l: Layout, items: [Str], width: Int, height: Int, cb: Ptr) -> Int:
+    return ui_tabs_in(w, l, items, width, height, cb)
+
+dfn tab(w: Window, id: Int) -> Int:
+    return ui_tab(w, id)
+
+dfn tab_set(w: Window, id: Int, n: Int) -> Unit:
+    return ui_tab_set(w, id, n)
+
+dfn tabs_page(w: Window, tabs: Int, n: Int) -> Int:
+    return ui_tabs_page(w, tabs, n)
+
+dfn anchor(w: Window, id: Int, ax: Int, ay: Int) -> Int:
+    return ui_anchor(w, id, ax, ay)
+
+dfn fill(w: Window, id: Int) -> Int:
+    return ui_fill(w, id)
+
+dfn open(w: Window, id: Int) -> Bool:
+    return ui_open(w, id)
+
+dfn checked(w: Window, id: Int) -> Bool:
+    return ui_checked(w, id)
+
+dfn slider_value(w: Window, id: Int) -> Int:
+    return ui_slider_value(w, id)
+
+dfn slider_set(w: Window, id: Int, v: Int) -> Unit:
+    return ui_slider_set(w, id, v)
+
+dfn progress_value(w: Window, id: Int) -> Int:
+    return ui_progress_value(w, id)
+
+dfn progress_set(w: Window, id: Int, v: Int) -> Unit:
+    return ui_progress_set(w, id, v)
+
+dfn progress_style(w: Window, id: Int, style: Int) -> Int:
+    return ui_progress_style(w, id, style)
+
+dfn progress_label(w: Window, id: Int, text: Str) -> Int:
+    return ui_progress_label(w, id, text)
+
+dfn progress_caption(w: Window, id: Int, text: Str) -> Int:
+    return ui_progress_caption(w, id, text)
+
+dfn progress_phase(w: Window, id: Int, phase: Int) -> Int:
+    return ui_progress_phase(w, id, phase)
+
+dfn progress_step(w: Window, id: Int) -> Int:
+    return ui_progress_step(w, id)
+
+dfn progress_step_set(w: Window, id: Int, n: Int) -> Unit:
+    return ui_progress_step_set(w, id, n)
+
+dfn radio_on(w: Window, id: Int) -> Bool:
+    return ui_radio_on(w, id)
+
+dfn radio_sel(w: Window, group: Int) -> Int:
+    return ui_radio_sel(w, group)
+
+dfn radio_set(w: Window, id: Int) -> Unit:
+    return ui_radio_set(w, id)
+
+dfn set_checked(w: Window, id: Int, on: Bool) -> Unit:
+    return ui_set_checked(w, id, on)
+
+dfn text(w: Window, id: Int) -> Str:
+    return ui_text(w, id)
+
+dfn sel(w: Window, id: Int) -> Int:
+    return ui_sel(w, id)
+
+dfn set_text(w: Window, id: Int, s: Str) -> Unit:
+    return ui_set_text(w, id, s)
+
+dfn set_sel(w: Window, id: Int, i: Int) -> Unit:
+    return ui_set_sel(w, id, i)
+
+dfn select_all(w: Window, id: Int) -> Unit:
+    return ui_select_all(w, id)
+
+dfn clear_sel(w: Window, id: Int) -> Unit:
+    return ui_clear_sel(w, id)
+
+dfn copy(w: Window, id: Int) -> Str:
+    return ui_copy(w, id)
+
+dfn cut(w: Window, id: Int) -> Str:
+    return ui_cut(w, id)
+
+dfn paste(w: Window, id: Int) -> Unit:
+    return ui_paste(w, id)
+
+dfn row(x: Int, y: Int, gap: Int) -> Layout:
+    return ui_row(x, y, gap)
+
+dfn stack(x: Int, y: Int, gap: Int) -> Layout:
+    return ui_stack(x, y, gap)
+
+dfn slot(l: Layout, h: Int) -> Int:
+    return ui_slot(l, h)
+
+dfn slot_x(l: Layout, w: Int) -> Int:
+    return ui_slot_x(l, w)
+
+dfn put(w: Window, l: Layout, id: Int) -> Int:
+    return ui_put(w, l, id)
+
+dfn layout_w(l: Layout) -> Int:
+    return ui_layout_w(l)
+
+dfn layout_h(l: Layout) -> Int:
+    return ui_layout_h(l)
+
+dfn spacer(l: Layout, n: Int) -> Unit:
+    return ui_spacer(l, n)
+
+dfn label_in(w: Window, l: Layout, text: Str) -> Int:
+    return ui_label_in(w, l, text)
+
+dfn button_in(w: Window, l: Layout, text: Str, cb: Ptr) -> Int:
+    return ui_button_in(w, l, text, cb)
+
+dfn input_in(w: Window, l: Layout, text: Str, width: Int) -> Int:
+    return ui_input_in(w, l, text, width)
+
+dfn list_in(w: Window, l: Layout, items: [Str], width: Int, height: Int) -> Int:
+    return ui_list_in(w, l, items, width, height)
+
+dfn check_in(w: Window, l: Layout, text: Str, cb: Ptr) -> Int:
+    return ui_check_in(w, l, text, cb)
+
+dfn panel_in(w: Window, l: Layout, title: Str, width: Int, height: Int) -> Int:
+    return ui_panel_in(w, l, title, width, height)
+
+dfn panel_body(w: Window, id: Int) -> Layout:
+    return ui_panel_body(w, id)
+
+dfn panel_box(w: Window, title: Str, x: Int, y: Int, width: Int, height: Int) -> Layout:
+    return ui_panel_box(w, title, x, y, width, height)
+
+dfn panel_box_in(w: Window, l: Layout, title: Str, width: Int, height: Int) -> Layout:
+    return ui_panel_box_in(w, l, title, width, height)
+
+dfn box(w: Window, x: Int, y: Int, width: Int, height: Int, row: Int, gap: Int) -> Int:
+    return ui_box(w, x, y, width, height, row, gap)
+
+dfn box_in(w: Window, l: Layout, width: Int, height: Int, row: Int, gap: Int) -> Int:
+    return ui_box_in(w, l, width, height, row, gap)
+
+dfn box_body(w: Window, id: Int) -> Layout:
+    return ui_box_body(w, id)
+
+dfn box_pad(w: Window, id: Int, p: Int) -> Int:
+    return ui_box_pad(w, id, p)
+
+dfn box_gap(w: Window, id: Int, gap: Int) -> Int:
+    return ui_box_gap(w, id, gap)
+
+dfn box_align(w: Window, id: Int, a: Int) -> Int:
+    return ui_box_align(w, id, a)
+
+dfn box_justify(w: Window, id: Int, j: Int) -> Int:
+    return ui_box_justify(w, id, j)
+
+dfn grow(w: Window, id: Int, weight: Int) -> Int:
+    return ui_grow(w, id, weight)
+
+dfn put_grow(w: Window, l: Layout, id: Int, weight: Int) -> Int:
+    return ui_put_grow(w, l, id, weight)
+
+dfn box_find(w: Window, id: Int) -> BoxMeta:
+    return ui_box_find(w, id)
+
+dfn box_layout(w: Window, b: BoxMeta) -> Unit:
+    return ui_box_layout(w, b)
+
+dfn size(w: Window, id: Int, width: Int, height: Int) -> Int:
+    return ui_size(w, id, width, height)
+
+dfn pos(w: Window, id: Int, x: Int, y: Int) -> Int:
+    return ui_pos(w, id, x, y)
+
+dfn radius(w: Window, id: Int, r: Int) -> Int:
+    return ui_radius(w, id, r)
+
+dfn bg(w: Window, id: Int, c: Int) -> Int:
+    return ui_bg(w, id, c)
+
+dfn fg(w: Window, id: Int, c: Int) -> Int:
+    return ui_fg(w, id, c)
+
+dfn border(w: Window, id: Int, c: Int) -> Int:
+    return ui_border(w, id, c)
+
+dfn opacity(w: Window, id: Int, pct: Int) -> Int:
+    return ui_opacity(w, id, pct)
+
+dfn look(w: Window, id: Int, l: Look) -> Int:
+    return ui_look(w, id, l)
+
+dfn padding(w: Window, id: Int, p: Int) -> Int:
+    return ui_padding(w, id, p)
+
+dfn clear_style(w: Window, id: Int) -> Int:
+    return ui_clear_style(w, id)
+
+dfn add(w: Window, g: Widget) -> Int:
+    return ui_add(w, g)
+
+dfn next_id(w: Window) -> Int:
+    return ui_next_id(w)
+
+
+dfn close(w: Window) -> Unit:
+    return ui_close(w)
+
+dfn column(x: Int, y: Int, gap: Int) -> Layout:
+    return ui_col(x, y, gap)
+// additional short-name aliases
+dfn click(w: Window, x: Int, y: Int) -> Unit:
+    return ui_click(w, x, y)
+
+dfn hit_at(w: Window, x: Int, y: Int) -> Int:
+    return ui_hit_at(w, x, y)
+
+dfn key(w: Window, vk: Int) -> Unit:
+    return ui_key(w, vk)
+
+dfn move(w: Window, x: Int, y: Int) -> Unit:
+    return ui_move(w, x, y)
+
+dfn sel_end(w: Window, id: Int) -> Int:
+    return ui_sel_end(w, id)
+
+dfn sel_start(w: Window, id: Int) -> Int:
+    return ui_sel_start(w, id)
+
+dfn sel_text(w: Window, id: Int) -> Str:
+    return ui_sel_text(w, id)
+
+dfn type_text(w: Window, cp: Int) -> Unit:
+    return ui_type(w, cp)
+
+
+// --- safe state cells for callbacks -----------------------------------------
+// Callbacks receive a Ptr. These helpers let application and test code
+// keep shared counters/values without writing manual memory blocks.
+
+dfn state_new(value: Int) -> Ptr:
+    var p = @alloc(8)
+    [unlock-memory-partial]:
+        @store_u64(p, value)
+    return p
+
+dfn state_get(p: Ptr) -> Int:
+    var v = 0
+    [unlock-memory-partial]:
+        v = @load_u64(p)
+    return v
+
+dfn state_set(p: Ptr, value: Int) -> Unit:
+    [unlock-memory-partial]:
+        @store_u64(p, value)
+    return
+
+dfn state_add(p: Ptr, delta: Int) -> Int:
+    var v = 0
+    [unlock-memory-partial]:
+        v = @load_u64(p) + delta
+        @store_u64(p, v)
+    return v
+// Safe helpers for real-window tests and diagnostics.
+dfn window_pixel(w: Window, x: Int, y: Int) -> Int:
+    var dc = 0
+    var c = 0
+    [unlock-memory-partial]:
+        dc = @call_ptr(win_sym("user32.dll", "GetDC"), w.win.hwnd)
+        c = @call_ptr(win_sym("gdi32.dll", "GetPixel"), dc, x, y)
+        @call_ptr(win_sym("user32.dll", "ReleaseDC"), w.win.hwnd, dc)
+    return c
+
+dfn window_move_resize(w: Window, x: Int, y: Int, width: Int, height: Int) -> Unit:
+    [unlock-memory-partial]:
+        @call_ptr(win_sym("user32.dll", "SetWindowPos"), w.win.hwnd, 0, x, y, width, height, 4)
+    return
+
+dfn window_post_close(w: Window) -> Unit:
+    [unlock-memory-partial]:
+        @call_ptr(win_sym("user32.dll", "PostMessageA"), w.win.hwnd, 16, 0, 0)
+    return
+
+dfn pixel(w: Window, x: Int, y: Int) -> Int:
+    return window_pixel(w, x, y)
+
+dfn move_resize(w: Window, x: Int, y: Int, width: Int, height: Int) -> Unit:
+    window_move_resize(w, x, y, width, height)
+    return
+
+dfn post_close(w: Window) -> Unit:
+    window_post_close(w)
+    return
