@@ -1,0 +1,236 @@
+// Progress bar styles test, fully headless: determinate bars with a header
+// label and percentage, indeterminate striped bars (frozen/animated phase),
+// numbered steps, milestones and the timed bar with its clock caption.
+import "pkg:gui" as gui
+import "pkg:gui"
+import "std:test"
+
+dfn count_px(fb: Fb, c: Int, x0: Int, y0: Int, x1: Int, y1: Int) -> Int:
+    var n = 0
+    var y = y0
+    while y < y1:
+        var x = x0
+        while x < x1:
+            if fb_get(fb, x, y) == c:
+                n = n + 1
+            x = x + 1
+        y = y + 1
+    return n
+
+dfn count_diff(fb: Fb, base: Int, x0: Int, y0: Int, x1: Int, y1: Int) -> Int:
+    var n = 0
+    var y = y0
+    while y < y1:
+        var x = x0
+        while x < x1:
+            if fb_get(fb, x, y) != base:
+                n = n + 1
+            x = x + 1
+        y = y + 1
+    return n
+
+// count_accent counts blue-dominant pixels: anti-aliased accent text blends
+// with the background, so exact-color checks do not work on glyphs.
+dfn count_accent(fb: Fb, x0: Int, y0: Int, x1: Int, y1: Int) -> Int:
+    var n = 0
+    var y = y0
+    while y < y1:
+        var x = x0
+        while x < x1:
+            var c = fb_get(fb, x, y)
+            if col_b(c) - col_r(c) > 100:
+                n = n + 1
+            x = x + 1
+        y = y + 1
+    return n
+
+dfn hash_region(fb: Fb, x0: Int, y0: Int, x1: Int, y1: Int) -> Int:
+    var h = 2166136261
+    var y = y0
+    while y < y1:
+        var x = x0
+        while x < x1:
+            h = ((h ^ fb_get(fb, x, y)) * 16777619) & 4294967295
+            x = x + 1
+        y = y + 1
+    return h
+
+var w = gui.window_offscreen(720, 520)
+gui.theme(w, "dark")
+var st = gui.style_get(w)
+var accent = st.accent
+var stripe = col_lighten(accent, 35)
+
+// --- determinate bar with header label and percentage ---
+var pb = gui.progress(w, 20, 20, 300, 50)
+gui.progress_label(w, pb, "Your Progress...")
+gui.frame(w)
+var gb = gui.find(w, pb)
+assert_eq_int(gb.h, st.fontH + 6 + 12, "labeled bar height adds the header row")
+var by = gb.y + st.fontH + 6 + 3
+assert_eq_int(fb_get(w.fb, gb.x + 75, by + 3), accent, "labeled bar fill at 25%")
+assert_eq_int(fb_get(w.fb, gb.x + 225, by + 3), st.border, "labeled bar track at 75%")
+assert_true(count_diff(w.fb, st.bg, gb.x, gb.y, gb.x + 120, gb.y + st.fontH) > 10, "header label drawn on the left")
+assert_true(count_accent(w.fb, gb.x + 200, gb.y, gb.x + gb.w, gb.y + st.fontH + 2) > 0, "percentage drawn in accent on the right")
+gui.progress_set(w, pb, 100)
+gui.frame(w)
+assert_eq_int(fb_get(w.fb, gb.x + 225, by + 3), accent, "100% fills the whole bar")
+
+// --- style switching and height updates ---
+var p = gui.progress(w, 20, 80, 300, 30)
+assert_eq_int(gui.find(w, p).h, 12, "plain bar height")
+gui.progress_style(w, p, PG_STRIPES)
+gui.progress_label(w, p, "Working")
+assert_eq_int(gui.find(w, p).h, st.fontH + 6 + 12, "striped bar with label height")
+gui.progress_phase(w, p, 0)
+gui.frame(w)
+var gs = gui.find(w, p)
+var sy = gs.y + st.fontH + 6 + 3
+var na = count_px(w.fb, accent, gs.x + 6, sy, gs.x + 60, sy + 6)
+var ns = count_px(w.fb, stripe, gs.x + 6, sy, gs.x + 60, sy + 6)
+assert_true(na > 0, "striped fill keeps the accent base")
+assert_true(ns > 0, "striped fill has lighter stripes")
+var h0 = hash_region(w.fb, gs.x + 6, sy, gs.x + 60, sy + 6)
+gui.progress_phase(w, p, 8)
+gui.frame(w)
+var h1 = hash_region(w.fb, gs.x + 6, sy, gs.x + 60, sy + 6)
+assert_true(h0 != h1, "changing the phase shifts the stripes")
+// the header of an indeterminate bar has a label but no percentage
+assert_true(count_accent(w.fb, gs.x, gs.y, gs.x + gs.w, gs.y + st.fontH + 2) == 0, "indeterminate header has no percentage")
+assert_true(count_diff(w.fb, st.bg, gs.x, gs.y, gs.x + 100, gs.y + st.fontH) > 10, "indeterminate header label drawn")
+
+// --- indeterminate bar: striped fill ends at the value ---
+var pi = gui.progress_indeterminate(w, 20, 140, 300)
+gui.progress_phase(w, pi, 0)
+gui.frame(w)
+var gi = gui.find(w, pi)
+assert_eq_int(gui.progress_value(w, pi), 50, "indeterminate default fill is 50%")
+var iy = gi.y + 3
+var mid = fb_get(w.fb, gi.x + 75, iy + 3)
+assert_true(mid == accent or mid == stripe, "inside the fill the bar is striped")
+assert_eq_int(fb_get(w.fb, gi.x + 225, iy + 3), st.border, "past the fill the track shows")
+gui.progress_set(w, pi, 25)
+gui.frame(w)
+assert_eq_int(fb_get(w.fb, gi.x + 225, iy + 3), st.border, "25% leaves the rest as track")
+assert_true(fb_get(w.fb, gi.x + 60, iy + 3) == accent or fb_get(w.fb, gi.x + 60, iy + 3) == stripe, "25% fill is striped")
+
+// --- step progress: labels above, numbered nodes ---
+var steps = gui.progress_steps(w, 20, 200, 360, ["Checkout", "Shipping", "Payment", "Confirm"], 1)
+gui.frame(w)
+var gst = gui.find(w, steps)
+assert_eq_int(gst.h, st.fontH + 8 + 28 + 4, "steps height")
+assert_eq_int(gui.progress_step(w, steps), 1, "steps active index")
+var r = 14
+var tw0 = fb_text_width(w.fb, "Checkout", 0)
+var twN = fb_text_width(w.fb, "Confirm", 0)
+var insetL = r
+if tw0 / 2 > insetL:
+    insetL = tw0 / 2
+var insetR = r
+if twN / 2 > insetR:
+    insetR = twN / 2
+var sx0 = gst.x + insetL
+var sx1 = gst.x + gst.w - insetR
+var scy = gst.y + st.fontH + 8 + r
+var sc0 = sx0
+var sc1 = sx0 + (sx1 - sx0) * 1 / 3
+var sc2 = sx0 + (sx1 - sx0) * 2 / 3
+var sc3 = sx1
+// completed node: accent disc with a check mark
+assert_true(count_px(w.fb, accent, sc0 - r, scy - r, sc0 + r, scy + r) > 0, "step 0 is an accent disc")
+assert_true(count_px(w.fb, st.accentText, sc0 - r, scy - r, sc0 + r, scy + r) > 0, "step 0 has a check mark")
+// active node: accent ring, surface fill, accent number
+assert_eq_int(fb_get(w.fb, sc1 + 12, scy), accent, "step 1 ring is accent")
+assert_eq_int(fb_get(w.fb, sc1 + 6, scy + 8), st.surface, "step 1 interior is surface")
+assert_true(count_accent(w.fb, sc1 - 8, scy - 8, sc1 + 8, scy + 8) > 0, "step 1 number is accent")
+// upcoming node: border ring and muted number
+assert_eq_int(fb_get(w.fb, sc2 + 12, scy), st.border, "step 2 ring is border")
+assert_true(count_diff(w.fb, st.surface, sc2 - 8, scy - 8, sc2 + 8, scy + 8) > 0, "step 2 number is drawn")
+// connectors: completed -> active is accent, the rest is border
+assert_eq_int(fb_get(w.fb, (sc0 + sc1) / 2, scy), accent, "connector 0-1 is accent")
+assert_eq_int(fb_get(w.fb, (sc1 + sc2) / 2, scy), st.border, "connector 1-2 is border")
+assert_eq_int(fb_get(w.fb, (sc2 + sc3) / 2, scy), st.border, "connector 2-3 is border")
+// labels sit above the nodes
+assert_true(count_diff(w.fb, st.bg, gst.x, gst.y, gst.x + gst.w, gst.y + st.fontH) > 20, "step labels drawn above")
+// moving the active step updates nodes and connectors
+gui.progress_step_set(w, steps, 3)
+gui.frame(w)
+assert_eq_int(gui.progress_step(w, steps), 3, "step setter moves the active index")
+assert_eq_int(fb_get(w.fb, (sc2 + sc3) / 2, scy), accent, "connector 2-3 turns accent at step 3")
+assert_true(count_px(w.fb, st.accentText, sc2 - r, scy - r, sc2 + r, scy + r) > 0, "step 2 becomes completed")
+assert_eq_int(fb_get(w.fb, sc3 + 12, scy), accent, "step 3 ring becomes accent")
+gui.progress_step_set(w, steps, 4)
+gui.frame(w)
+assert_true(count_px(w.fb, st.accentText, sc3 - r, scy - r, sc3 + r, scy + r) > 0, "step 3 completes when cur == len")
+gui.progress_step_set(w, steps, 99)
+assert_eq_int(gui.progress_step(w, steps), 4, "step setter clamps to len(labels)")
+
+// --- milestone progress: nodes on top, labels below ---
+var ms = gui.progress_milestones(w, 20, 280, 420, ["Customer", "Shipping", "Payment", "Confirm", "Success"], 2)
+gui.frame(w)
+var gm = gui.find(w, ms)
+assert_eq_int(gm.h, st.fontH + 8 + 28 + 4, "milestone height")
+var mt0 = fb_text_width(w.fb, "Customer", 0)
+var mtN = fb_text_width(w.fb, "Success", 0)
+var minL = r
+if mt0 / 2 > minL:
+    minL = mt0 / 2
+var minR = r
+if mtN / 2 > minR:
+    minR = mtN / 2
+var mx0 = gm.x + minL
+var mx1 = gm.x + gm.w - minR
+var mcy = gm.y + r
+var mc0 = mx0
+var mc1 = mx0 + (mx1 - mx0) * 1 / 4
+var mc2 = mx0 + (mx1 - mx0) * 2 / 4
+var mc3 = mx0 + (mx1 - mx0) * 3 / 4
+var mc4 = mx1
+// completed nodes carry checks
+assert_true(count_px(w.fb, st.accentText, mc0 - r, mcy - r, mc0 + r, mcy + r) > 0, "milestone 0 completed")
+assert_true(count_px(w.fb, st.accentText, mc1 - r, mcy - r, mc1 + r, mcy + r) > 0, "milestone 1 completed")
+// active node: accent ring with an accent dot
+assert_eq_int(fb_get(w.fb, mc2, mcy), accent, "milestone 2 center dot is accent")
+assert_eq_int(fb_get(w.fb, mc2 + 12, mcy), accent, "milestone 2 ring is accent")
+assert_eq_int(fb_get(w.fb, mc2 + 8, mcy), st.surface, "milestone 2 is surface between dot and ring")
+// upcoming node: border ring, empty center
+assert_eq_int(fb_get(w.fb, mc3 + 12, mcy), st.border, "milestone 3 ring is border")
+assert_eq_int(fb_get(w.fb, mc3, mcy), st.surface, "milestone 3 center is empty")
+assert_eq_int(fb_get(w.fb, mc4, mcy), st.surface, "milestone 4 center is empty")
+// connectors: up to the active node is accent, after it is border
+assert_eq_int(fb_get(w.fb, (mc0 + mc1) / 2, mcy), accent, "milestone connector 0-1 is accent")
+assert_eq_int(fb_get(w.fb, (mc1 + mc2) / 2, mcy), accent, "milestone connector 1-2 is accent")
+assert_eq_int(fb_get(w.fb, (mc2 + mc3) / 2, mcy), st.border, "milestone connector 2-3 is border")
+assert_eq_int(fb_get(w.fb, (mc3 + mc4) / 2, mcy), st.border, "milestone connector 3-4 is border")
+// labels sit below the nodes
+assert_true(count_diff(w.fb, st.bg, gm.x, gm.y + 36, gm.x + gm.w, gm.y + 36 + st.fontH) > 20, "milestone labels drawn below")
+gui.progress_step_set(w, ms, 0)
+gui.frame(w)
+assert_true(count_px(w.fb, st.accentText, mc0 - r, mcy - r, mc0 + r, mcy + r) == 0, "milestone 0 is active, not completed")
+assert_eq_int(fb_get(w.fb, mc0 + 12, mcy), accent, "milestone 0 ring becomes accent")
+assert_eq_int(fb_get(w.fb, (mc0 + mc1) / 2, mcy), st.border, "connector 0-1 is border at step 0")
+
+// --- timed bar: header, bar and clock caption ---
+var pt = gui.progress_time(w, 20, 380, 360, 50, "Updating...", "30 sec left")
+gui.frame(w)
+var gt = gui.find(w, pt)
+assert_eq_int(gt.h, st.fontH + 6 + 12 + st.fontH + 6, "timed bar height includes header and caption")
+var ty = gt.y + st.fontH + 6 + 3
+assert_eq_int(fb_get(w.fb, gt.x + 90, ty + 3), accent, "timed bar fill at 25%")
+assert_eq_int(fb_get(w.fb, gt.x + 270, ty + 3), st.border, "timed bar track at 75%")
+assert_true(count_diff(w.fb, st.bg, gt.x, gt.y, gt.x + 140, gt.y + st.fontH) > 10, "timed header label drawn")
+assert_true(count_accent(w.fb, gt.x + 280, gt.y, gt.x + gt.w, gt.y + st.fontH + 2) > 0, "timed percentage is accent")
+var capY = gt.y + st.fontH + 6 + 12 + 2
+assert_true(count_diff(w.fb, st.bg, gt.x + 16, capY, gt.x + gt.w, capY + st.fontH) > 10, "caption text drawn")
+assert_eq_int(fb_get(w.fb, gt.x + 5, capY + st.fontH / 2), st.muted, "clock hand drawn in muted")
+gui.progress_caption(w, pt, "")
+assert_eq_int(gui.find(w, pt).h, st.fontH + 6 + 12, "empty caption drops its row")
+gui.progress_caption(w, pt, "1 min left")
+assert_eq_int(gui.find(w, pt).h, st.fontH + 6 + 12 + st.fontH + 6, "caption row restored")
+
+// --- progress widgets are decoration: never hit-tested ---
+gui.move(w, 30, 390)
+gui.frame(w)
+assert_eq_int(gui.hover_id(w), 0, "progress variants are never hit-tested")
+
+println("gui_progress_test: ok")

@@ -1,0 +1,146 @@
+// Input selection + clipboard test, fully headless: anchor/cursor ranges,
+// shift+arrows, drag selection, select all, copy/cut/paste through the real
+// clipboard, replacement of a selection by typing/backspace, and the painted
+// selection band.
+import "pkg:gui" as gui
+import "std:test"
+
+// The clipboard is a machine-wide resource: keep whatever was there and put
+// it back when the test is done.
+var saved = win_clip_get()
+
+var w = gui.window_offscreen(420, 200)
+gui.theme(w, "dark")
+var st = gui.style_get(w)
+var inp = gui.input(w, "hello world", 20, 20, 300)
+gui.focus(w, inp)
+gui.frame(w)
+
+// --- select all covers the whole value ---
+gui.select_all(w, inp)
+assert_eq_int(gui.sel_start(w, inp), 0, "select all starts at 0")
+assert_eq_int(gui.sel_end(w, inp), 11, "select all ends at the value length")
+assert_eq_str(gui.sel_text(w, inp), "hello world", "selection text")
+
+// --- copy puts the selection on the clipboard ---
+var copied = gui.copy(w, inp)
+assert_eq_str(copied, "hello world", "copy returns the selection")
+assert_eq_str(win_clip_get(), "hello world", "clipboard holds the copied text")
+
+// --- paste replaces the selection (empty here) ---
+gui.set_text(w, inp, "")
+gui.paste(w, inp)
+assert_eq_str(gui.text(w, inp), "hello world", "paste inserted the clipboard")
+
+// --- typing replaces a selection instead of inserting into it ---
+gui.select_all(w, inp)
+gui.type_text(w, 90) // 'Z'
+gui.frame(w)
+assert_eq_str(gui.text(w, inp), "Z", "typing replaced the selection")
+
+// --- backspace deletes the selection ---
+gui.set_text(w, inp, "abcdef")
+gui.select_all(w, inp)
+gui.key(w, VK_BACK)
+gui.frame(w)
+assert_eq_str(gui.text(w, inp), "", "backspace deleted the selection")
+assert_eq_int(gui.sel_start(w, inp), 0, "caret collapsed to the range start")
+
+// --- shift+right extends, plain right collapses ---
+gui.set_text(w, inp, "abcd")
+gui.key(w, VK_HOME)
+gui.frame(w)
+w.win.shift = 1
+gui.key(w, VK_RIGHT)
+gui.frame(w)
+gui.key(w, VK_RIGHT)
+gui.frame(w)
+assert_eq_int(gui.sel_start(w, inp), 0, "shift+right anchored at 0")
+assert_eq_int(gui.sel_end(w, inp), 2, "shift+right extended to 2")
+w.win.shift = 0
+gui.key(w, VK_RIGHT)
+gui.frame(w)
+assert_eq_int(gui.sel_start(w, inp), 2, "plain right collapsed to the range end")
+assert_eq_int(gui.sel_end(w, inp), 2, "collapsed selection is empty")
+
+// --- shift+End selects to the end, shift+Home back to the start ---
+// the anchor is still 2 from the collapse above, so shift+home leaves the
+// range [0, 2]: the moving end goes to 0, the anchor stays put
+w.win.shift = 1
+gui.key(w, VK_END)
+gui.frame(w)
+assert_eq_int(gui.sel_end(w, inp), 4, "shift+end reached the value end")
+gui.key(w, VK_HOME)
+gui.frame(w)
+assert_eq_int(gui.sel_start(w, inp), 0, "shift+home moved the moving end to 0")
+assert_eq_int(gui.sel_end(w, inp), 2, "the anchor stayed at 2")
+w.win.shift = 0
+
+// --- drag selects from the press point to the mouse ---
+gui.set_text(w, inp, "hello world")
+var g = gui.find(w, inp)
+var x5 = g.x + st.pad + fb_text_width(w.fb, "hello", 0)
+gui.click(w, x5, g.y + g.h / 2) // click after "hello"
+gui.frame(w)
+assert_eq_int(gui.sel_start(w, inp), 5, "click placed the caret after hello")
+assert_eq_int(gui.sel_end(w, inp), 5, "a click has no selection")
+// hold the button and drag right over " world"
+w.win.down = 1
+w.win.downX = x5
+w.win.downY = g.y + g.h / 2
+gui.move(w, x5 + fb_text_width(w.fb, " world", 0), g.y + g.h / 2)
+gui.frame(w)
+assert_eq_int(gui.sel_start(w, inp), 5, "drag anchor stayed at the press point")
+assert_eq_int(gui.sel_end(w, inp), 11, "drag extended to the mouse")
+w.win.down = 0
+gui.frame(w)
+
+// --- cut removes the selection and keeps it on the clipboard ---
+gui.select_all(w, inp)
+var cut = gui.cut(w, inp)
+assert_eq_str(cut, "hello world", "cut returned the selection")
+assert_eq_str(gui.text(w, inp), "", "cut removed the text")
+assert_eq_str(win_clip_get(), "hello world", "cut left it on the clipboard")
+
+// --- ctrl+a arrives as WM_CHAR 1 with ctrl held ---
+gui.set_text(w, inp, "abcd")
+w.win.ctrl = 1
+gui.type_text(w, 1)
+gui.frame(w)
+w.win.ctrl = 0
+assert_eq_int(gui.sel_start(w, inp), 0, "ctrl+a selected from 0")
+assert_eq_int(gui.sel_end(w, inp), 4, "ctrl+a selected to the end")
+
+// --- the selection band is painted over the surface ---
+gui.frame(w)
+var ty = g.y + (g.h - st.fontH) / 2
+var px = fb_get(w.fb, g.x + st.pad + 1, ty - 1)
+assert_eq_int(px, col_mix(st.surface, st.accent, 40), "selection band painted")
+
+// --- and a caret with no range paints no band ---
+gui.clear_sel(w, inp)
+gui.frame(w)
+assert_eq_int(fb_get(w.fb, g.x + st.pad + 1, ty - 1), st.surface, "no band without a range")
+
+// --- long text scrolls horizontally inside a narrow field ---
+var narrow = gui.input(w, "the quick brown fox jumps over the lazy dog", 20, 120, 120)
+gui.focus(w, narrow)
+gui.key(w, VK_END)
+gui.frame(w)
+var ng = gui.find(w, narrow)
+assert_true(ng.scroll > 0, "the caret at the end scrolls a narrow field")
+// the text is clipped by the field: nothing is painted past its right border
+var ny = ng.y + (ng.h - st.fontH) / 2
+assert_eq_int(fb_get(w.fb, ng.x + ng.w + 3, ny + 2), st.bg, "no glyphs spill out of the field")
+// a click maps back through the scroll offset
+gui.click(w, ng.x + st.pad + 4, ng.y + ng.h / 2)
+gui.frame(w)
+assert_true(gui.sel_end(w, narrow) > 0, "a click maps through the scroll offset")
+// home scrolls back to the left edge
+gui.key(w, VK_HOME)
+gui.frame(w)
+assert_eq_int(gui.find(w, narrow).scroll, 0, "home scrolls back to the left edge")
+assert_eq_int(gui.find(w, inp).scroll, 0, "a field whose text fits never scrolls")
+
+win_clip_set(saved)
+println("gui_input_test: ok")

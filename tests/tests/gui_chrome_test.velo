@@ -1,0 +1,18 @@
+// Headless test for sidebar, top bar, and bottom bar widgets.
+import "pkg:gui" as gui
+import "pkg:gui"
+import "std:test"
+
+let w = gui.window_offscreen(700, 420)
+gui.theme(w, "dark")
+let side = gui.sidebar(w, ["Dashboard", "Projects", "Settings"], 0, 0, 180, 420, 0)
+gui.topbar(w, "Velocode Studio", 180, 0, 520, 44)
+gui.bottombar(w, "Ready", 180, 388, 520, 32)
+gui.name(w, side, "nav")
+gui.frame(w)
+assert_eq_int(gui.sidebar_sel(w, side), 0, "initial sidebar selection")
+let g = gui.find(w, side)
+gui.click(w, g.x + 20, g.y + 8 + (gui.style_get(w).rowH + 4) + 4)
+gui.frame(w)
+assert_eq_int(gui.sidebar_sel(w, side), 1, "sidebar click selects item")
+println("gui_chrome_test: ok")

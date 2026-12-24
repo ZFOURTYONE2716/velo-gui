@@ -1,0 +1,23 @@
+// Verifies the clean alias API (import "pkg:gui" as gui and short names).
+import "pkg:gui" as gui
+
+let w = gui.window_offscreen(260, 150)
+assert(gui.ok(w))
+gui.theme(w, "dark")
+
+let col = gui.column(8, 8, 6)
+let lab = gui.label_in(w, col, "Hello from clean API")
+let btn = gui.button_in(w, col, "Click me", gui.cb_none())
+let chk = gui.check_in(w, col, "Enable updates", gui.cb_none())
+let inp = gui.input_in(w, col, "hello", 140)
+gui.tooltip(w, btn, "Ready")
+
+assert(gui.text(w, inp) == "hello")
+gui.set_text(w, inp, "updated")
+assert(gui.text(w, inp) == "updated")
+gui.set_checked(w, chk, true)
+assert(gui.checked(w, chk))
+
+gui.label_in(w, col, "Done")
+println("gui alias API ok")
+gui.close(w)

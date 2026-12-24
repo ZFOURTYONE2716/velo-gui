@@ -1,0 +1,10 @@
+// Opens a window briefly and closes itself: quick smoke check for the package.
+import "pkg:gui" as gui
+
+let w = gui.window_timed("velo gui smoke", 480, 320, 600)
+println("window ok " + str(gui.ok(w)) + " hwnd " + str(gui.hwnd(w) != 0) + " " + gui.error(w))
+if gui.ok(w):
+    gui.title(w, "Hello from Velo (closes itself)")
+    gui.label(w, "clean GUI API", 20, 20)
+    let code = gui.run(w)
+    println("loop exit " + str(code))

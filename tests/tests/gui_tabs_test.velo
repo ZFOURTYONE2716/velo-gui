@@ -1,0 +1,97 @@
+// Tabs test, fully headless: page switching by click and keyboard, hidden
+// pages are neither painted nor clickable, and the header underline.
+import "pkg:gui" as gui
+import "std:test"
+
+// The callback records which widget fired: Velo has no closures, so the id
+// itself is the observable state.
+var lastId = gui.state_new(0)
+
+dfn on_click(id: Int, user: Ptr) -> Unit:
+    gui.state_set(user, id)
+    return
+
+dfn last_id(p: Ptr) -> Int:
+    var n = 0
+    n = gui.state_get(p)
+    return n
+
+var w = gui.window_offscreen(400, 300)
+gui.theme(w, "dark")
+gui.user(w, lastId)
+var st = gui.style_get(w)
+
+var tabs = 0
+tabs = gui.tabs(w, ["One", "Two"], 20, 20, 300, 200, on_click)
+var pg0 = gui.tabs_page(w, tabs, 0)
+var b0 = gui.box_body(w, pg0)
+var btn0 = 0
+btn0 = gui.button_in(w, b0, "page0", on_click)
+var pg1 = gui.tabs_page(w, tabs, 1)
+var b1 = gui.box_body(w, pg1)
+var btn1 = 0
+btn1 = gui.button_in(w, b1, "page1", on_click)
+gui.frame(w)
+
+assert_eq_int(gui.tab(w, tabs), 0, "first tab is active")
+assert_eq_int(gui.find(w, pg0).visible, 1, "page 0 visible")
+assert_eq_int(gui.find(w, pg1).visible, 0, "page 1 hidden")
+// the page content is inset by the tabs padding (never flush with the edge)
+assert_eq_int(b0.x, 20 + 1 + st.gap, "page body is padded")
+assert_eq_int(gui.find(w, btn0).x, 20 + 1 + st.gap, "first child is not at the edge")
+
+// the active tab's underline is the accent, the header band is the surface
+var hh = st.btnH
+assert_eq_int(fb_get(w.fb, 20 + 6, 20 + hh - 2), st.accent, "active underline")
+assert_eq_int(fb_get(w.fb, 20 + 6, 20 + 10), st.surface, "header band")
+
+// a click on page 0's button fires it
+var bx = gui.find(w, btn0).x
+var by = gui.find(w, btn0).y
+gui.click(w, bx + 4, by + 8)
+gui.frame(w)
+assert_eq_int(last_id(lastId), btn0, "page 0 button fires")
+
+// page 1's button sits at the same place but is hidden: the click reaches
+// page 0's button instead
+assert_eq_int(gui.find(w, btn1).x, bx, "pages overlap")
+gui.click(w, bx + 4, by + 8)
+gui.frame(w)
+assert_eq_int(last_id(lastId), btn0, "hidden page button never fires")
+
+// clicking the second header switches the page and fires the tabs callback
+var tw0 = fb_text_width(w.fb, "One", 0) + st.pad * 2
+gui.state_set(lastId, 0)
+gui.click(w, 20 + tw0 + 5, 20 + 10)
+gui.frame(w)
+assert_eq_int(gui.tab(w, tabs), 1, "click selects the second tab")
+assert_eq_int(gui.find(w, pg0).visible, 0, "page 0 hidden")
+assert_eq_int(gui.find(w, pg1).visible, 1, "page 1 visible")
+assert_eq_int(last_id(lastId), tabs, "the tabs callback fired")
+
+// now page 1's button is the one that fires
+gui.click(w, bx + 4, by + 8)
+gui.frame(w)
+assert_eq_int(last_id(lastId), btn1, "page 1 button fires once visible")
+
+// keyboard: Left/Right move between tabs when the strip has focus
+gui.focus(w, tabs)
+w.win.left = 1
+gui.frame(w)
+assert_eq_int(gui.tab(w, tabs), 0, "left arrow goes back")
+w.win.right = 1
+gui.frame(w)
+assert_eq_int(gui.tab(w, tabs), 1, "right arrow goes forward")
+w.win.home = 1
+gui.frame(w)
+assert_eq_int(gui.tab(w, tabs), 0, "home goes to the first tab")
+
+// programmatic selection changes the page but never fires
+gui.state_set(lastId, 0)
+gui.tab_set(w, tabs, 1)
+gui.frame(w)
+assert_eq_int(gui.tab(w, tabs), 1, "gui.tab_set selects")
+assert_eq_int(gui.find(w, pg1).visible, 1, "gui.tab_set syncs the pages")
+assert_eq_int(last_id(lastId), 0, "gui.tab_set fires nothing")
+
+println("gui_tabs_test: ok")

@@ -1,0 +1,155 @@
+// Widget + layout test, fully headless: measured layout cursor, panel,
+// checkbox toggling (mouse and keyboard), list keyboard navigation and
+// scrolling, wheel scrolling, and theme switching.
+import "pkg:gui" as gui
+import "std:test"
+
+var clicks = gui.state_new(0)
+
+dfn on_click(id: Int, user: Ptr) -> Unit:
+    gui.state_add(user, 1)
+    return
+
+dfn on_check(id: Int, user: Ptr) -> Unit:
+    gui.state_add(user, 1)
+    return
+
+dfn load(cell: Ptr) -> Int:
+    var v = 0
+    v = gui.state_get(cell)
+    return v
+
+var w = gui.window_offscreen(420, 420)
+gui.theme(w, "dark")
+gui.user(w, clicks)
+
+// --- measured layout: the cursor advances by the real widget height ---
+var col = gui.column(20, 20, 8)
+var lbl = gui.label_in(w, col, "Hello")
+assert_eq_int(col.y, 20 + gui.find(w, lbl).h + 8, "label slot advanced by its height")
+var btn = 0
+var chk = 0
+btn = gui.button_in(w, col, "Click", on_click)
+assert_eq_int(col.y, gui.find(w, btn).y + gui.find(w, btn).h + 8, "button slot advanced")
+chk = gui.check_in(w, col, "Enable", on_check)
+assert_true(gui.layout_w(col) > 0, "layout measured a width")
+assert_true(gui.layout_h(col) > 0, "layout measured a height")
+
+// a row cursor moves sideways and shares the same max extent
+var row = gui.row(20, 200, 8)
+var r1 = gui.label_in(w, row, "A")
+var r2 = gui.label_in(w, row, "B")
+assert_eq_int(row.x, gui.find(w, r2).x + gui.find(w, r2).w + 8, "row advanced horizontally")
+assert_eq_int(gui.find(w, r1).y, 200, "row keeps y")
+
+// spacer moves the cursor without a widget
+var before = col.y
+gui.spacer(col, 12)
+assert_eq_int(col.y, before + 12, "spacer advanced the cursor")
+
+// --- panel is decoration: it never takes the click ---
+var pnl = gui.panel(w, "Card", 20, 260, 200, 100)
+gui.frame(w)
+assert_eq_int(fb_get(w.fb, 30, 270), gui.style_get(w).surface, "panel surface painted")
+var focusBefore = w.focusId
+gui.click(w, 100, 300)
+gui.frame(w)
+assert_eq_int(w.focusId, focusBefore, "panel does not take focus")
+
+// --- checkbox: click toggles, fires once per toggle ---
+assert_true(not gui.checked(w, chk), "checkbox starts unchecked")
+var cg = gui.find(w, chk)
+gui.click(w, cg.x + 6, cg.y + cg.h / 2)
+gui.frame(w)
+assert_true(gui.checked(w, chk), "click checked it")
+assert_eq_int(load(clicks), 1, "check callback fired")
+gui.click(w, cg.x + 6, cg.y + cg.h / 2)
+gui.frame(w)
+assert_true(not gui.checked(w, chk), "second click unchecked it")
+assert_eq_int(load(clicks), 2, "check callback fired twice")
+
+// --- keyboard: Space activates the focused button ---
+var firedBefore = gui.fired(w)
+gui.focus(w, btn)
+gui.key(w, VK_SPACE)
+gui.frame(w)
+assert_eq_int(gui.fired(w), firedBefore + 1, "space fired the focused button")
+
+// --- pressed visual: while the mouse is held the button darkens ---
+var bgg = gui.find(w, btn)
+gui.move(w, bgg.x + 8, bgg.y + bgg.h / 2)
+w.win.down = 1
+w.win.downX = bgg.x + 8
+w.win.downY = bgg.y + bgg.h / 2
+gui.frame(w)
+assert_eq_int(fb_get(w.fb, bgg.x + 4, bgg.y + bgg.h / 2), gui.style_get(w).surfaceDown, "pressed fill")
+w.win.down = 0
+gui.frame(w)
+assert_eq_int(fb_get(w.fb, bgg.x + 4, bgg.y + bgg.h / 2), gui.style_get(w).surfaceHover, "hover fill after release")
+
+// --- list: arrows move the selection and scroll it into view ---
+var items = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta"]
+var lst = gui.list(w, items, 220, 20, 160, 100)
+gui.focus(w, lst)
+gui.key(w, VK_DOWN)
+gui.frame(w)
+gui.key(w, VK_DOWN)
+gui.frame(w)
+assert_eq_int(gui.sel(w, lst), 2, "two downs moved the selection")
+// walk past the visible rows: the list scrolls to keep the selection visible
+var k = 0
+while k < 6:
+    gui.key(w, VK_DOWN)
+    gui.frame(w)
+    k = k + 1
+assert_eq_int(gui.sel(w, lst), 7, "selection clamped at the last row")
+assert_true(gui.find(w, lst).scroll > 0, "list scrolled to keep the selection visible")
+// the scrollbar is drawn on the right edge when the content overflows
+var lg = gui.find(w, lst)
+var thumb = fb_get(w.fb, lg.x + lg.w - 6, lg.y + 8)
+assert_true(thumb != gui.style_get(w).surface, "scrollbar painted")
+
+// --- wheel scrolls the hovered list ---
+gui.move(w, lg.x + 20, lg.y + 20)
+var scrollBefore = gui.find(w, lst).scroll
+w.win.wheel = 2
+gui.frame(w)
+var scrollWant = scrollBefore - 2
+if scrollWant < 0:
+    scrollWant = 0
+assert_eq_int(gui.find(w, lst).scroll, scrollWant, "wheel scrolled the hovered list")
+
+// --- list: Home/End/PageUp/PageDown ---
+gui.key(w, VK_END)
+gui.frame(w)
+assert_eq_int(gui.sel(w, lst), 7, "End selected the last row")
+gui.key(w, VK_HOME)
+gui.frame(w)
+assert_eq_int(gui.sel(w, lst), 0, "Home selected the first row")
+assert_eq_int(gui.find(w, lst).scroll, 0, "Home scrolled back to the top")
+var rows = (lg.h - 8) / gui.style_get(w).rowH
+gui.key(w, VK_NEXT)
+gui.frame(w)
+assert_eq_int(gui.sel(w, lst), rows, "PageDown jumped one page")
+gui.key(w, VK_PRIOR)
+gui.frame(w)
+assert_eq_int(gui.sel(w, lst), 0, "PageUp jumped back")
+
+// --- the focused list draws an accent border ---
+gui.focus(w, lst)
+gui.frame(w)
+assert_eq_int(fb_get(w.fb, lg.x, lg.y + lg.h / 2), gui.style_get(w).accent, "focused list border is accent")
+gui.focus(w, btn)
+gui.frame(w)
+assert_true(fb_get(w.fb, lg.x, lg.y + lg.h / 2) != gui.style_get(w).accent, "unfocused list border is not accent")
+
+// --- theme switch repaints with the light palette ---
+var darkBg = gui.style_get(w).bg
+gui.theme(w, "light")
+gui.frame(w)
+var lightBg = gui.style_get(w).bg
+assert_true(lightBg != darkBg, "theme changed the background")
+assert_eq_int(fb_get(w.fb, 2, 2), lightBg, "light background painted")
+assert_true(col_r(lightBg) > col_r(darkBg), "light theme is lighter")
+
+println("gui_widgets_test: ok")
