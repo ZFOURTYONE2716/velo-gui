@@ -60,6 +60,22 @@ struct Window:
     boxes: [BoxMeta]
     hoverStart: Int
     hoverPrev: Int
+    dialogOpen: Int
+    dialogTitle: Str
+    dialogMsg: Str
+    dialogResult: Int
+    toastMsg: Str
+    toastUntil: Int
+    toastKind: Int
+    toastPos: Int
+    toastX: Int
+    toastY: Int
+    menuOpen: Int
+    menuItems: [Str]
+    menuIndex: Int
+    menuX: Int
+    menuY: Int
+    densityMode: Int
 
 // --- window lifecycle ---
 
@@ -68,7 +84,7 @@ dfn ui_window(title: Str, width: Int, height: Int) -> Window:
     var fb = fb_new(w.width, w.height, w.dpi)
     var arr = make_array(0, wg_new(0, WK_LABEL, "", 0, 0, 0, 0))
     var u = win_null()
-    var out = Window(w, fb, style_dark(), "dark", arr, 1, 0, 0, 0, 0, 0, 0, 0, w.hwnd != 0, "", title, u, 0, make_array(0, box_meta(0)), 0, 0)
+    var out = Window(w, fb, style_dark(), "dark", arr, 1, 0, 0, 0, 0, 0, 0, 0, w.hwnd != 0, "", title, u, 0, make_array(0, box_meta(0)), 0, 0, 0, "", "", 0, "", 0, 0, 2, 0, 0, 0, make_array(0, ""), 0 - 1, 0, 0, 0)
     if w.hwnd == 0:
         out.err = "CreateWindowExW failed"
     ui_theme(out, "dark")
@@ -86,7 +102,7 @@ dfn ui_window_offscreen(width: Int, height: Int) -> Window:
     var fb = fb_new(width, height, 96)
     var arr = make_array(0, wg_new(0, WK_LABEL, "", 0, 0, 0, 0))
     var u = win_null()
-    var out = Window(w, fb, style_dark(), "dark", arr, 1, 0, 0, 0, 0, 0, 0, 0, true, "", "", u, 0, make_array(0, box_meta(0)), 0, 0)
+    var out = Window(w, fb, style_dark(), "dark", arr, 1, 0, 0, 0, 0, 0, 0, 0, true, "", "", u, 0, make_array(0, box_meta(0)), 0, 0, 0, "", "", 0, "", 0, 0, 2, 0, 0, 0, make_array(0, ""), 0 - 1, 0, 0, 0)
     ui_theme(out, "dark")
     return out
 
@@ -1524,6 +1540,15 @@ dfn ui_ta_end_key(w: Window, g: Widget, extend: Int) -> Unit:
 
 dfn ui_fire(w: Window, g: Widget) -> Unit:
     w.fired = w.fired + 1
+    if g.act == 1:
+        toast(w, g.actMsg)
+    if g.act == 2:
+        toast_ok(w, g.actMsg)
+    if g.act == 3:
+        toast_error(w, g.actMsg)
+    if win_bits(g.cb2) != 0:
+        [unlock-memory-partial]:
+            @call_ptr(g.cb2, @addr(w), g.id)
     if win_bits(g.cb) != 0:
         [unlock-memory-partial]:
             @call_ptr(g.cb, g.id, w.user)
@@ -1698,6 +1723,24 @@ dfn ui_dropdown_key(w: Window, g: Widget, vk: Int) -> Unit:
 
 dfn ui_activate(w: Window, id: Int) -> Unit:
     var g = ui_find(w, id)
+    if g.kind == WK_SIDEBAR:
+        var srowH = w.st.rowH + 4
+        var idx = (w.win.downY - g.y - 8) / srowH
+        if idx < 0:
+            idx = 0
+        if idx >= len(g.items):
+            idx = len(g.items) - 1
+        if idx < 0:
+            idx = 0
+        g.sel = idx
+        ui_fire(w, g)
+        win_invalidate(w.win)
+        return
+    if g.kind == WK_COLOR:
+        ui_color_pick(w, g, w.win.downX, w.win.downY)
+        ui_fire(w, g)
+        win_invalidate(w.win)
+        return
     if g.kind == WK_BUTTON:
         ui_fire(w, g)
     if g.kind == WK_CHECKBOX:
@@ -1938,6 +1981,59 @@ dfn ui_edit_end(g: Widget, extend: Int) -> Unit:
 
 dfn ui_process(w: Window):
     var wi = w.win
+    if w.dialogOpen != 0:
+        while wi.clicks > w.clicksSeen:
+            w.clicksSeen = w.clicksSeen + 1
+            var dw = 420
+            if dw > w.win.width - 40:
+                dw = w.win.width - 40
+            if dw < 220:
+                dw = 220
+            var dh = 190
+            if dh > w.win.height - 40:
+                dh = w.win.height - 40
+            if dh < 150:
+                dh = 150
+            var dx = (w.win.width - dw) / 2
+            var dy = (w.win.height - dh) / 2
+            var bx = dx + dw - 120
+            var by = dy + dh - 52
+            if w.win.mx >= bx and w.win.mx < bx + 96 and w.win.my >= by and w.win.my < by + 34:
+                w.dialogResult = 1
+                w.dialogOpen = 0
+                win_invalidate(w.win)
+        if wi.esc > 0:
+            wi.esc = 0
+            w.dialogResult = 0
+            w.dialogOpen = 0
+            win_invalidate(w.win)
+        return
+    if w.menuOpen != 0:
+        while wi.clicks > w.clicksSeen:
+            w.clicksSeen = w.clicksSeen + 1
+            var mh = len(w.menuItems) * w.st.rowH + 8
+            var mw = 140
+            var mi = 0
+            while mi < len(w.menuItems):
+                var tw = fb_text_width(w.fb, w.menuItems[mi], 0) + w.st.pad * 2
+                if tw > mw:
+                    mw = tw
+                mi = mi + 1
+            var mx = w.menuX
+            var my = w.menuY
+            if mx + mw > w.win.width - 4:
+                mx = w.win.width - 4 - mw
+            if my + mh > w.win.height - 4:
+                my = w.win.height - 4 - mh
+            if w.win.mx >= mx and w.win.mx < mx + mw and w.win.my >= my + 4 and w.win.my < my + mh:
+                w.menuIndex = (w.win.my - my - 4) / w.st.rowH
+            w.menuOpen = 0
+            win_invalidate(w.win)
+        if wi.esc > 0:
+            wi.esc = 0
+            w.menuOpen = 0
+            win_invalidate(w.win)
+        return
     // hover (topmost widget wins)
     var hit = ui_hit_at(w, wi.mx, wi.my)
     w.hoverId = hit
@@ -1991,6 +2087,9 @@ dfn ui_process(w: Window):
             pg.cursor = ui_ta_at(w, pg, wi.mx, wi.my)
         if pg.kind == WK_SLIDER:
             ui_slider_move(w, pg, wi.mx)
+        if pg.kind == WK_COLOR:
+            ui_color_pick(w, pg, wi.mx, wi.my)
+            win_invalidate(w.win)
     ui_set_focus_flags(w)
     // keyboard
     if wi.tab > 0:
@@ -2271,6 +2370,431 @@ dfn ui_draw_uint(fb: Fb, x: Int, y: Int, v: Int, c: Int, bold: Int) -> Int:
         div = div / 10
     return x
 
+// ui_paint_bg / ui_paint_bg_border apply the widget's gradient when one is set.
+dfn ui_paint_bg(w: Window, g: Widget, x: Int, y: Int, wd: Int, ht: Int, r: Int, fill: Int) -> Unit:
+    if len(g.grad) > 0:
+        fb_round_grad(w.fb, x, y, wd, ht, r, g.grad, g.gradDir)
+    else:
+        fb_round(w.fb, x, y, wd, ht, r, fill)
+    return
+
+dfn ui_paint_bg_border(w: Window, g: Widget, x: Int, y: Int, wd: Int, ht: Int, r: Int, bw: Int, border: Int, fill: Int) -> Unit:
+    if len(g.grad) > 0:
+        fb_round(w.fb, x, y, wd, ht, r, border)
+        var ir = r - bw
+        if ir < 0:
+            ir = 0
+        fb_round_grad(w.fb, x + bw, y + bw, wd - 2 * bw, ht - 2 * bw, ir, g.grad, g.gradDir)
+    else:
+        fb_round_border(w.fb, x, y, wd, ht, r, bw, border, fill)
+    return
+
+// --- gradient style API -----------------------------------------------------
+dfn gradient_linear(a: Int, b: Int) -> [Int]:
+    var cols: [Int] = make_array(0, 0)
+    push(cols, a)
+    push(cols, b)
+    return cols
+
+// gradient_rainbow builds evenly spaced HSV stops for a smooth full wheel.
+dfn gradient_rainbow(steps: Int) -> [Int]:
+    if steps < 2:
+        steps = 2
+    var cols: [Int] = make_array(0, 0)
+    var i = 0
+    while i < steps:
+        push(cols, col_hsv(i * 360 / steps, 88, 100))
+        i = i + 1
+    return cols
+
+dfn bg_gradient(w: Window, id: Int, colors: [Int], dir: Int) -> Int:
+    var g = ui_find(w, id)
+    g.grad = colors
+    g.gradDir = dir
+    win_invalidate(w.win)
+    return id
+
+dfn bg_linear(w: Window, id: Int, a: Int, b: Int, dir: Int) -> Int:
+    return bg_gradient(w, id, gradient_linear(a, b), dir)
+
+dfn bg_rainbow(w: Window, id: Int, dir: Int) -> Int:
+    return bg_gradient(w, id, gradient_rainbow(72), dir)
+
+
+// --- design tokens + state helpers ------------------------------------------
+const SPACE_XS = 4
+const SPACE_SM = 8
+const SPACE_MD = 12
+const SPACE_LG = 16
+const SPACE_XL = 24
+const SPACE_2XL = 32
+const SPACE_3XL = 48
+const RADIUS_SMALL = 6
+const RADIUS_MEDIUM = 10
+const RADIUS_LARGE = 16
+const RADIUS_PILL = 999
+const ELEV_NONE = 0
+const ELEV_PANEL = 1
+const ELEV_POPUP = 2
+const ELEV_MODAL = 3
+const ELEV_DROPDOWN = 4
+const MOTION_FAST = 120
+const MOTION_NORMAL = 220
+const MOTION_SLOW = 360
+
+dfn color_lerp(a: Int, b: Int, pct: Int) -> Int:
+    return col_mixf(a, b, pct, 100)
+
+dfn lerp(a: Int, b: Int, pct: Int) -> Int:
+    return a + (b - a) * pct / 100
+
+dfn set_disabled(w: Window, id: Int, on: Bool) -> Int:
+    var g = ui_find(w, id)
+    g.dis = 0
+    if on:
+        g.dis = 1
+    win_invalidate(w.win)
+    return id
+
+dfn set_error(w: Window, id: Int, on: Bool) -> Int:
+    var g = ui_find(w, id)
+    g.err = 0
+    if on:
+        g.err = 1
+    win_invalidate(w.win)
+    return id
+
+dfn elevation(w: Window, id: Int, level: Int) -> Int:
+    var g = ui_find(w, id)
+    g.elev = level
+    win_invalidate(w.win)
+    return id
+
+dfn density(w: Window, mode: Str) -> Unit:
+    if mode == "compact" and w.densityMode == 0:
+        w.st = style_density(w.st, true)
+        w.densityMode = 1
+    else:
+        if mode == "comfortable" and w.densityMode != 0:
+            w.st = style_scale(w.st, 125)
+            w.st.pad = w.st.pad * 100 / 100
+            w.st.radius = w.st.radius * 125 / 100
+            w.st.radiusSm = w.st.radiusSm * 125 / 100
+            w.densityMode = 0
+    fb_set_font_h(w.fb, w.st.fontH)
+    win_invalidate(w.win)
+    return
+// --- overlay components: dialog, toast, context menu ------------------------
+dfn dialog(w: Window, title: Str, msg: Str) -> Unit:
+    w.dialogOpen = 1
+    w.dialogTitle = title
+    w.dialogMsg = msg
+    w.dialogResult = 0
+    win_invalidate(w.win)
+    return
+
+dfn dialog_open(w: Window) -> Bool:
+    return w.dialogOpen != 0
+
+dfn dialog_result(w: Window) -> Int:
+    return w.dialogResult
+
+dfn dialog_close(w: Window) -> Unit:
+    w.dialogOpen = 0
+    win_invalidate(w.win)
+    return
+
+
+const TOAST_TOP_LEFT = 0
+const TOAST_TOP_CENTER = 1
+const TOAST_TOP_RIGHT = 2
+const TOAST_BOTTOM_LEFT = 3
+const TOAST_BOTTOM_CENTER = 4
+const TOAST_BOTTOM_RIGHT = 5
+const TOAST_CUSTOM = 6
+
+dfn toast_pos(w: Window, pos: Int) -> Unit:
+    w.toastPos = pos
+    win_invalidate(w.win)
+    return
+
+dfn toast_top(w: Window, msg: Str) -> Unit:
+    toast(w, msg)
+    w.toastPos = TOAST_TOP_CENTER
+    return
+
+dfn toast_at(w: Window, msg: Str, x: Int, y: Int) -> Unit:
+    toast(w, msg)
+    w.toastPos = TOAST_CUSTOM
+    w.toastX = x
+    w.toastY = y
+    return
+dfn toast(w: Window, msg: Str) -> Unit:
+    w.toastMsg = msg
+    w.toastKind = 0
+    w.toastUntil = @time_ns() / 1000000 + 2600
+    win_invalidate(w.win)
+    return
+
+dfn toast_ok(w: Window, msg: Str) -> Unit:
+    w.toastMsg = msg
+    w.toastKind = 1
+    w.toastUntil = @time_ns() / 1000000 + 2600
+    win_invalidate(w.win)
+    return
+
+dfn toast_error(w: Window, msg: Str) -> Unit:
+    w.toastMsg = msg
+    w.toastKind = 2
+    w.toastUntil = @time_ns() / 1000000 + 3200
+    win_invalidate(w.win)
+    return
+
+dfn menu(w: Window, items: [Str]) -> Unit:
+    w.menuItems = items
+    w.menuOpen = 1
+    w.menuIndex = 0 - 1
+    w.menuX = w.win.mx
+    w.menuY = w.win.my
+    win_invalidate(w.win)
+    return
+
+dfn menu_at(w: Window, items: [Str], x: Int, y: Int) -> Unit:
+    w.menuItems = items
+    w.menuOpen = 1
+    w.menuIndex = 0 - 1
+    w.menuX = x
+    w.menuY = y
+    win_invalidate(w.win)
+    return
+
+dfn menu_result(w: Window) -> Int:
+    return w.menuIndex
+
+dfn menu_close(w: Window) -> Unit:
+    w.menuOpen = 0
+    win_invalidate(w.win)
+    return
+
+
+dfn toast_on(w: Window, id: Int, msg: Str) -> Int:
+    var g = ui_find(w, id)
+    g.act = 1
+    g.actMsg = msg
+    return id
+
+dfn toast_on_ok(w: Window, id: Int, msg: Str) -> Int:
+    var g = ui_find(w, id)
+    g.act = 2
+    g.actMsg = msg
+    return id
+
+dfn toast_on_error(w: Window, id: Int, msg: Str) -> Int:
+    var g = ui_find(w, id)
+    g.act = 3
+    g.actMsg = msg
+    return id
+
+
+// --- string names (CSS-like ids) for widgets ---------------------------------
+dfn name(w: Window, id: Int, label: Str) -> Int:
+    var g = ui_find(w, id)
+    g.name = label
+    return id
+
+dfn lookup(w: Window, label: Str) -> Int:
+    var i = 0
+    while i < len(w.widgets):
+        if w.widgets[i].name == label and w.widgets[i].name != "":
+            return w.widgets[i].id
+        i = i + 1
+    return 0
+
+dfn bind(w: Window, label: Str, action: Ptr) -> Int:
+    var id = lookup(w, label)
+    if id == 0:
+        return 0
+    return on_click(w, id, action)
+
+dfn toast_when(w: Window, label: Str, msg: Str) -> Int:
+    var id = lookup(w, label)
+    if id == 0:
+        return 0
+    return toast_on(w, id, msg)
+
+dfn toast_when_ok(w: Window, label: Str, msg: Str) -> Int:
+    var id = lookup(w, label)
+    if id == 0:
+        return 0
+    return toast_on_ok(w, id, msg)
+
+dfn toast_when_error(w: Window, label: Str, msg: Str) -> Int:
+    var id = lookup(w, label)
+    if id == 0:
+        return 0
+    return toast_on_error(w, id, msg)
+// Bind a callback that receives the Window directly:
+//   dfn on_click(w: Window, id: Int) -> Unit:
+//       gui.toast_ok(w, "Saved")
+//   gui.on_click(w, button_id, on_click)
+dfn on_click(w: Window, id: Int, action: Ptr) -> Int:
+    var g = ui_find(w, id)
+    g.cb2 = action
+    return id
+dfn accent(w: Window, c: Int) -> Unit:
+    w.st.accent = c
+    w.st.accentText = col(255, 255, 255)
+    win_invalidate(w.win)
+    return
+
+
+
+// --- modern chrome: sidebar, top bar, bottom bar -----------------------------
+dfn sidebar(w: Window, items: [Str], x: Int, y: Int, width: Int, height: Int, active: Int) -> Int:
+    var id = ui_next_id(w)
+    var g = wg_new(id, WK_SIDEBAR, "", x, y, width, height)
+    g.items = items
+    g.sel = active
+    return ui_add(w, g)
+
+dfn sidebar_in(w: Window, l: Layout, items: [Str], width: Int, height: Int, active: Int) -> Int:
+    return ui_put(w, l, sidebar(w, items, l.x, l.y, width, height, active))
+
+dfn sidebar_sel(w: Window, id: Int) -> Int:
+    return ui_find(w, id).sel
+
+dfn sidebar_set(w: Window, id: Int, active: Int) -> Unit:
+    var g = ui_find(w, id)
+    g.sel = active
+    win_invalidate(w.win)
+    return
+
+dfn topbar(w: Window, title: Str, x: Int, y: Int, width: Int, height: Int) -> Int:
+    var id = ui_next_id(w)
+    var g = wg_new(id, WK_TOPBAR, title, x, y, width, height)
+    return ui_add(w, g)
+
+dfn topbar_in(w: Window, l: Layout, title: Str, width: Int, height: Int) -> Int:
+    return ui_put(w, l, topbar(w, title, l.x, l.y, width, height))
+
+dfn topbar_title(w: Window, id: Int, title: Str) -> Unit:
+    ui_find(w, id).text = title
+    win_invalidate(w.win)
+    return
+
+dfn bottombar(w: Window, text: Str, x: Int, y: Int, width: Int, height: Int) -> Int:
+    var id = ui_next_id(w)
+    var g = wg_new(id, WK_BOTTOMBAR, text, x, y, width, height)
+    return ui_add(w, g)
+
+dfn bottombar_in(w: Window, l: Layout, text: Str, width: Int, height: Int) -> Int:
+    return ui_put(w, l, bottombar(w, text, l.x, l.y, width, height))
+
+dfn bottombar_text(w: Window, id: Int, text: Str) -> Unit:
+    ui_find(w, id).text = text
+    win_invalidate(w.win)
+    return
+
+// --- color selector ---------------------------------------------------------
+const COLOR_SWATCH = 0
+const COLOR_HUE = 1
+const COLOR_RGB = 2
+
+dfn color(w: Window, x: Int, y: Int, width: Int, height: Int, initial: Int) -> Int:
+    var id = ui_next_id(w)
+    var g = wg_new(id, WK_COLOR, "", x, y, width, height)
+    g.cval = initial
+    g.cstyle = COLOR_SWATCH
+    return ui_add(w, g)
+
+dfn color_in(w: Window, l: Layout, width: Int, height: Int, initial: Int) -> Int:
+    return ui_put(w, l, color(w, l.x, l.y, width, height, initial))
+
+dfn color_style(w: Window, id: Int, style: Int) -> Int:
+    var g = ui_find(w, id)
+    g.cstyle = style
+    win_invalidate(w.win)
+    return id
+
+dfn color_value(w: Window, id: Int) -> Int:
+    return ui_find(w, id).cval
+
+dfn color_set(w: Window, id: Int, c: Int) -> Unit:
+    var g = ui_find(w, id)
+    g.cval = c
+    win_invalidate(w.win)
+    return
+
+dfn ui_color_pick(w: Window, g: Widget, mx: Int, my: Int) -> Unit:
+    if g.cstyle == COLOR_HUE:
+        var hh = 0
+        if g.w > 0:
+            hh = (mx - g.x) * 360 / g.w
+        if hh < 0:
+            hh = 0
+        if hh > 359:
+            hh = 359
+        g.cval = col_hsv(hh, 88, 100)
+    else:
+        if g.cstyle == COLOR_RGB:
+            var bh = g.h / 3
+            var ch = 0
+            if bh > 0:
+                ch = (my - g.y) / bh
+            if ch < 0:
+                ch = 0
+            if ch > 2:
+                ch = 2
+            var v = 0
+            if g.w > 0:
+                v = (mx - g.x) * 255 / g.w
+            if v < 0:
+                v = 0
+            if v > 255:
+                v = 255
+            var rr = col_r(g.cval)
+            var gg = col_g(g.cval)
+            var bb = col_b(g.cval)
+            if ch == 0:
+                rr = v
+            if ch == 1:
+                gg = v
+            if ch == 2:
+                bb = v
+            g.cval = argb(255, rr, gg, bb)
+        else:
+            var cols = 8
+            var rows = 2
+            var ci = 0
+            if g.w > 0:
+                ci = (mx - g.x) * cols / g.w
+            if ci < 0:
+                ci = 0
+            if ci > cols - 1:
+                ci = cols - 1
+            var ri = 0
+            if g.h > 0:
+                ri = (my - g.y) * rows / g.h
+            if ri < 0:
+                ri = 0
+            if ri > rows - 1:
+                ri = rows - 1
+            var vv = 100
+            if ri == 1:
+                vv = 68
+            g.cval = col_hsv(ci * 45, 86, vv)
+    return
+
+// --- table / data grid ------------------------------------------------------
+dfn table(w: Window, headers: [Str], rows: [[Str]], x: Int, y: Int, width: Int, height: Int) -> Int:
+    var id = ui_next_id(w)
+    var g = wg_new(id, WK_TABLE, "", x, y, width, height)
+    g.headers = headers
+    g.rows = rows
+    return ui_add(w, g)
+
+dfn table_in(w: Window, l: Layout, headers: [Str], rows: [[Str]], width: Int, height: Int) -> Int:
+    return ui_put(w, l, table(w, headers, rows, l.x, l.y, width, height))
 // --- drawing ---
 
 dfn ui_draw_label(w: Window, g: Widget) -> Unit:
@@ -2291,9 +2815,9 @@ dfn ui_draw_label(w: Window, g: Widget) -> Unit:
         text = g.liveText
     // a label with an explicit background becomes a badge: the text is
     // centered in the box instead of drawn from its top-left
-    if g.bg >= 0:
+    if g.bg >= 0 or len(g.grad) > 0:
         var fill = wg_bg(g, st.bg)
-        fb_round(w.fb, g.x, g.y, g.w, g.h, wg_rad(g, st.radiusSm), fill)
+        ui_paint_bg(w, g, g.x, g.y, g.w, g.h, wg_rad(g, st.radiusSm), fill)
         fb_text_in(w.fb, g.x, g.y, g.w, g.h, text, col_over(wg_fg(g, st.text), fill), 0, 1)
         return
     fb_text(w.fb, g.x, g.y, text, col_over(wg_fg(g, st.text), st.bg), 0)
@@ -2308,7 +2832,7 @@ dfn ui_draw_button(w: Window, g: Widget) -> Unit:
         bg = st.surfaceDown
     // an explicit background wins, but hover/pressed still shift it a little
     // so a styled button keeps its feedback
-    if g.bg >= 0:
+    if g.bg >= 0 or len(g.grad) > 0:
         bg = g.bg
         if g.hover != 0:
             bg = col_lighten(bg, 8)
@@ -2318,7 +2842,7 @@ dfn ui_draw_button(w: Window, g: Widget) -> Unit:
     var r = wg_rad(g, st.radiusSm)
     if g.id == w.focusId:
         fb_round(w.fb, g.x - 3, g.y - 3, g.w + 6, g.h + 6, r + 3, st.focus)
-    fb_round_border(w.fb, g.x, g.y, g.w, g.h, r, 1, wg_border(g, st.border), bg)
+    ui_paint_bg_border(w, g, g.x, g.y, g.w, g.h, r, 1, wg_border(g, st.border), bg)
     fb_text_in(w.fb, g.x, g.y, g.w, g.h, g.text, col_over(wg_fg(g, st.text), bg), 0, 1)
     return
 
@@ -2326,9 +2850,11 @@ dfn ui_draw_input(w: Window, g: Widget) -> Unit:
     var st = w.st
     var fill = wg_bg(g, st.surface)
     var border = wg_border(g, st.border)
+    if g.err != 0:
+        border = st.danger
     if g.id == w.focusId:
         border = st.accent
-    fb_round_border(w.fb, g.x, g.y, g.w, g.h, wg_rad(g, st.radiusSm), 1, border, fill)
+    ui_paint_bg_border(w, g, g.x, g.y, g.w, g.h, wg_rad(g, st.radiusSm), 1, border, fill)
     var view = ui_input_view(w, g)
     var lx = g.x + st.pad
     var rx = lx + view
@@ -2366,9 +2892,11 @@ dfn ui_draw_textarea(w: Window, g: Widget) -> Unit:
     var st = w.st
     var fill = wg_bg(g, st.surface)
     var border = wg_border(g, st.border)
+    if g.err != 0:
+        border = st.danger
     if g.id == w.focusId:
         border = st.accent
-    fb_round_border(w.fb, g.x, g.y, g.w, g.h, wg_rad(g, st.radiusSm), 1, border, fill)
+    ui_paint_bg_border(w, g, g.x, g.y, g.w, g.h, wg_rad(g, st.radiusSm), 1, border, fill)
     var starts = ui_ta_starts(w, g)
     var lineH = ui_ta_line_h(w)
     var rows = ui_ta_rows(w, g)
@@ -2423,7 +2951,7 @@ dfn ui_draw_textarea(w: Window, g: Widget) -> Unit:
 dfn ui_draw_panel(w: Window, g: Widget) -> Unit:
     var st = w.st
     var fill = wg_bg(g, st.surface)
-    fb_round_border(w.fb, g.x, g.y, g.w, g.h, wg_rad(g, st.radius), 1, wg_border(g, st.border), fill)
+    ui_paint_bg_border(w, g, g.x, g.y, g.w, g.h, wg_rad(g, st.radius), 1, wg_border(g, st.border), fill)
     if len(g.text) > 0:
         fb_text(w.fb, g.x + wg_pad(g, st.pad), g.y + st.pad / 2, g.text, col_over(wg_fg(g, st.muted), fill), 1)
     return
@@ -2700,9 +3228,11 @@ dfn ui_draw_progress(w: Window, g: Widget) -> Unit:
 dfn ui_draw_list(w: Window, g: Widget) -> Unit:
     var st = w.st
     var border = wg_border(g, st.border)
+    if g.err != 0:
+        border = st.danger
     if g.id == w.focusId:
         border = st.accent
-    fb_round_border(w.fb, g.x, g.y, g.w, g.h, wg_rad(g, st.radius), 1, border, wg_bg(g, st.surface))
+    ui_paint_bg_border(w, g, g.x, g.y, g.w, g.h, wg_rad(g, st.radius), 1, border, wg_bg(g, st.surface))
     var rowH = st.rowH
     var maxRows = ui_list_rows(w, g)
     var i = g.scroll
@@ -2757,7 +3287,7 @@ dfn ui_draw_dropdown(w: Window, g: Widget) -> Unit:
         border = st.muted
     if g.id == w.focusId or g.open != 0:
         border = st.accent
-    fb_round_border(w.fb, g.x, g.y, g.w, g.h, wg_rad(g, st.radiusSm), 1, border, wg_bg(g, st.surface))
+    ui_paint_bg_border(w, g, g.x, g.y, g.w, g.h, wg_rad(g, st.radiusSm), 1, border, wg_bg(g, st.surface))
     var label = "Select..."
     var tc = st.muted
     if g.sel >= 0 and g.sel < len(g.items):
@@ -2822,7 +3352,7 @@ dfn ui_push_clip(w: Window, g: Widget) -> Int:
 // ui_draw_box paints a box only when it was given a background: it is a
 // layout container first, a card second.
 dfn ui_draw_box(w: Window, g: Widget) -> Unit:
-    if g.bg >= 0:
+    if g.bg >= 0 or len(g.grad) > 0:
         fb_round(w.fb, g.x, g.y, g.w, g.h, wg_rad(g, w.st.radiusSm), wg_bg(g, w.st.surface))
     return
 
@@ -2856,6 +3386,172 @@ const TOOLTIP_DELAY = 600
 // ui_draw_spinner paints eight dots around a circle; their brightness trails
 // the phase, so the ring looks like it is rotating. The stage-0 compiler has
 // no @cos/@sin, so the eight directions are fixed offsets.
+
+dfn ui_draw_table(w: Window, g: Widget) -> Unit:
+    var st = w.st
+    var fill = wg_bg(g, st.surface)
+    ui_paint_bg_border(w, g, g.x, g.y, g.w, g.h, wg_rad(g, st.radiusSm), 1, wg_border(g, st.border), fill)
+    var cols = len(g.headers)
+    if cols <= 0:
+        return
+    var cw = g.w / cols
+    var hh = st.rowH
+    fb_round(w.fb, g.x + 1, g.y + 1, g.w - 2, hh, st.radiusSm - 1, st.surfaceHover)
+    fb_clip_push(w.fb, g.x + 2, g.y + 2, g.w - 4, g.h - 4)
+    var ci = 0
+    while ci < cols:
+        fb_text_in(w.fb, g.x + ci * cw + st.pad, g.y, cw - st.pad, hh, g.headers[ci], st.muted, 1, 0)
+        ci = ci + 1
+    var vis = (g.h - hh) / hh
+    var ri = g.scroll
+    while ri < len(g.rows) and ri < g.scroll + vis:
+        var row = g.rows[ri]
+        var ry = g.y + hh + (ri - g.scroll) * hh
+        if ri % 2 != 0:
+            fb_fill(w.fb, g.x + 1, ry, g.w - 2, hh, col_mix(fill, st.border, 20))
+        var c2 = 0
+        while c2 < cols and c2 < len(row):
+            fb_text_in(w.fb, g.x + c2 * cw + st.pad, ry, cw - st.pad, hh, row[c2], st.text, 0, 0)
+            c2 = c2 + 1
+        fb_fill(w.fb, g.x + 1, ry + hh - 1, g.w - 2, 1, col_mix(fill, st.border, 50))
+        ri = ri + 1
+    fb_clip_pop(w.fb)
+    return
+
+
+dfn ui_draw_shadow(w: Window, g: Widget) -> Unit:
+    if g.elev <= 0:
+        return
+    var off = g.elev * 2
+    var a = 38 + g.elev * 12
+    fb_round(w.fb, g.x - off, g.y - off + 2, g.w + off * 2, g.h + off * 2, wg_rad(g, w.st.radius), argb(a, 0, 0, 0))
+    fb_round(w.fb, g.x - off / 2, g.y - off / 2 + 1, g.w + off, g.h + off, wg_rad(g, w.st.radius), argb(a + 20, 0, 0, 0))
+    return
+
+
+dfn ui_draw_sidebar(w: Window, g: Widget) -> Unit:
+    var st = w.st
+    ui_paint_bg_border(w, g, g.x, g.y, g.w, g.h, 0, 1, wg_border(g, st.border), wg_bg(g, st.surface))
+    var rh = st.rowH + 4
+    fb_clip_push(w.fb, g.x + 1, g.y + 1, g.w - 2, g.h - 2)
+    var i = 0
+    while i < len(g.items):
+        var ry = g.y + 8 + i * rh
+        var isSel = i == g.sel
+        if isSel:
+            fb_round(w.fb, g.x + 6, ry, g.w - 12, rh - 4, st.radiusSm, st.accent)
+        else:
+            if w.win.mx >= g.x and w.win.mx < g.x + g.w and w.win.my >= ry and w.win.my < ry + rh - 4:
+                fb_round(w.fb, g.x + 6, ry, g.w - 12, rh - 4, st.radiusSm, st.surfaceHover)
+        var tc = wg_fg(g, st.text)
+        if isSel:
+            tc = st.accentText
+        fb_text_in(w.fb, g.x + st.pad + 4, ry, g.w - st.pad * 2 - 8, rh - 4, g.items[i], tc, 0, 0)
+        i = i + 1
+    fb_clip_pop(w.fb)
+    return
+
+dfn ui_draw_topbar(w: Window, g: Widget) -> Unit:
+    var st = w.st
+    if len(g.grad) > 0:
+        fb_round_grad(w.fb, g.x, g.y, g.w, g.h, 0, g.grad, g.gradDir)
+    else:
+        fb_round(w.fb, g.x, g.y, g.w, g.h, 0, wg_bg(g, st.surface))
+    fb_fill(w.fb, g.x, g.y + g.h - 1, g.w, 1, wg_border(g, st.border))
+    var tc = wg_fg(g, st.text)
+    if len(g.grad) > 0:
+        tc = col(255, 255, 255)
+    fb_text_in(w.fb, g.x + st.pad, g.y, g.w - st.pad * 2, g.h, g.text, tc, 1, 0)
+    return
+
+dfn ui_draw_bottombar(w: Window, g: Widget) -> Unit:
+    var st = w.st
+    fb_round(w.fb, g.x, g.y, g.w, g.h, 0, wg_bg(g, st.surfaceHover))
+    fb_fill(w.fb, g.x, g.y, g.w, 1, wg_border(g, st.border))
+    fb_text_in(w.fb, g.x + st.pad, g.y, g.w - st.pad * 2, g.h, g.text, wg_fg(g, st.muted), 0, 0)
+    return
+
+dfn ui_draw_color(w: Window, g: Widget) -> Unit:
+    var st = w.st
+    ui_paint_bg_border(w, g, g.x, g.y, g.w, g.h, wg_rad(g, st.radiusSm), 1, wg_border(g, st.border), wg_bg(g, st.surface))
+    fb_clip_push(w.fb, g.x + 2, g.y + 2, g.w - 4, g.h - 4)
+    if g.cstyle == COLOR_HUE:
+        var x = 0
+        var span = g.w - 4
+        if span < 1:
+            span = 1
+        while x < span:
+            var c = col_hsv(x * 360 / span, 88, 100)
+            fb_fill(w.fb, g.x + 2 + x, g.y + 2, 1, g.h - 4, c)
+            x = x + 1
+        var hh = 0
+        var cr = col_r(g.cval)
+        var cg = col_g(g.cval)
+        var cb = col_b(g.cval)
+        var mx = cr
+        if cg > mx:
+            mx = cg
+        if cb > mx:
+            mx = cb
+        if mx > 0:
+            if cr == mx:
+                hh = (60 * (cg - cb)) / mx
+            else:
+                if cg == mx:
+                    hh = 120 + (60 * (cb - cr)) / mx
+                else:
+                    hh = 240 + (60 * (cr - cg)) / mx
+            if hh < 0:
+                hh = hh + 360
+        var hx = g.x + 2 + span * hh / 360
+        fb_fill(w.fb, hx - 1, g.y + 2, 2, g.h - 4, col(255, 255, 255))
+    else:
+        if g.cstyle == COLOR_RGB:
+            var bh = g.h / 3
+            var ci = 0
+            while ci < 3:
+                var span2 = g.w - 4
+                if span2 < 1:
+                    span2 = 1
+                var x2 = 0
+                while x2 < span2:
+                    var v = x2 * 255 / span2
+                    var cc = argb(255, 0, 0, 0)
+                    if ci == 0:
+                        cc = argb(255, v, 0, 0)
+                    if ci == 1:
+                        cc = argb(255, 0, v, 0)
+                    if ci == 2:
+                        cc = argb(255, 0, 0, v)
+                    fb_fill(w.fb, g.x + 2 + x2, g.y + 2 + ci * bh, 1, bh - 2, cc)
+                    x2 = x2 + 1
+                ci = ci + 1
+            var rv = col_r(g.cval)
+            var gv = col_g(g.cval)
+            var bv = col_b(g.cval)
+            fb_fill(w.fb, g.x + 2 + rv * (g.w - 4) / 255, g.y + 2, 2, bh - 2, col(255, 255, 255))
+            fb_fill(w.fb, g.x + 2 + gv * (g.w - 4) / 255, g.y + 2 + bh, 2, bh - 2, col(255, 255, 255))
+            fb_fill(w.fb, g.x + 2 + bv * (g.w - 4) / 255, g.y + 2 + bh * 2, 2, bh - 2, col(255, 255, 255))
+        else:
+            var cw = (g.w - 4) / 8
+            var chh = (g.h - 4) / 2
+            var ri = 0
+            while ri < 2:
+                var ci2 = 0
+                while ci2 < 8:
+                    var vv = 100
+                    if ri == 1:
+                        vv = 68
+                    var cc2 = col_hsv(ci2 * 45, 86, vv)
+                    var rx = g.x + 2 + ci2 * cw
+                    var ry = g.y + 2 + ri * chh
+                    fb_round(w.fb, rx + 1, ry + 1, cw - 2, chh - 2, 3, cc2)
+                    if cc2 == g.cval:
+                        fb_round_border(w.fb, rx, ry, cw, chh, 4, 2, col(255, 255, 255), argb(0, 0, 0, 0))
+                    ci2 = ci2 + 1
+                ri = ri + 1
+    fb_clip_pop(w.fb)
+    return
 dfn ui_draw_spinner(w: Window, g: Widget) -> Unit:
     var n = 8
     var phase = g.sel
@@ -2954,6 +3650,7 @@ dfn ui_draw(w: Window) -> Unit:
     while i < len(w.widgets):
         var g = w.widgets[i]
         if g.visible != 0 and ui_anc_visible(w, g):
+            ui_draw_shadow(w, g)
             var depth = ui_push_clip(w, g)
             if g.kind == WK_LABEL:
                 ui_draw_label(w, g)
@@ -2985,17 +3682,122 @@ dfn ui_draw(w: Window) -> Unit:
                 ui_draw_tabs(w, g)
             if g.kind == WK_SPINNER:
                 ui_draw_spinner(w, g)
+            if g.kind == WK_TABLE:
+                ui_draw_table(w, g)
+            if g.kind == WK_COLOR:
+                ui_draw_color(w, g)
+            if g.kind == WK_SIDEBAR:
+                ui_draw_sidebar(w, g)
+            if g.kind == WK_TOPBAR:
+                ui_draw_topbar(w, g)
+            if g.kind == WK_BOTTOMBAR:
+                ui_draw_bottombar(w, g)
             var k = 0
             while k < depth:
                 fb_clip_pop(w.fb)
                 k = k + 1
+            if g.dis != 0:
+                fb_round(w.fb, g.x, g.y, g.w, g.h, wg_rad(g, w.st.radiusSm), argb(130, 0, 0, 0))
         i = i + 1
     var oid = ui_open_id(w)
     if oid != 0:
         ui_draw_dd_popup(w, ui_find(w, oid))
     ui_draw_tip(w)
+    ui_draw_overlays(w)
     return
 
+
+dfn ui_draw_overlays(w: Window) -> Unit:
+    if w.menuOpen != 0:
+        var st = w.st
+        var mh = len(w.menuItems) * st.rowH + 8
+        var mw = 140
+        var mi = 0
+        while mi < len(w.menuItems):
+            var tw = fb_text_width(w.fb, w.menuItems[mi], 0) + st.pad * 2
+            if tw > mw:
+                mw = tw
+            mi = mi + 1
+        var mx = w.menuX
+        var my = w.menuY
+        if mx + mw > w.fb.w - 4:
+            mx = w.fb.w - 4 - mw
+        if my + mh > w.fb.h - 4:
+            my = w.fb.h - 4 - mh
+        fb_round_border(w.fb, mx, my, mw, mh, st.radiusSm, 1, st.border, st.surfaceHover)
+        mi = 0
+        while mi < len(w.menuItems):
+            var ry = my + 4 + mi * st.rowH
+            if w.win.mx >= mx and w.win.mx < mx + mw and w.win.my >= ry and w.win.my < ry + st.rowH - 2:
+                fb_round(w.fb, mx + 4, ry, mw - 8, st.rowH - 2, st.radiusSm - 2, st.accent)
+            fb_text(w.fb, mx + st.pad, ry + (st.rowH - 2 - st.fontH) / 2, w.menuItems[mi], st.text, 0)
+            mi = mi + 1
+    if len(w.toastMsg) > 0:
+        var now = @time_ns() / 1000000
+        if now >= w.toastUntil:
+            w.toastMsg = ""
+        else:
+            var st2 = w.st
+            var tw2 = fb_text_width(w.fb, w.toastMsg, 0) + st2.pad * 2
+            var th2 = st2.fontH + 16
+            var tx = w.fb.w - tw2 - 24
+            var ty = 24
+            if w.toastPos == TOAST_TOP_LEFT:
+                tx = 24
+                ty = 24
+            if w.toastPos == TOAST_TOP_CENTER:
+                tx = (w.fb.w - tw2) / 2
+                ty = 24
+            if w.toastPos == TOAST_BOTTOM_LEFT:
+                tx = 24
+                ty = w.fb.h - th2 - 24
+            if w.toastPos == TOAST_BOTTOM_CENTER:
+                tx = (w.fb.w - tw2) / 2
+                ty = w.fb.h - th2 - 24
+            if w.toastPos == TOAST_BOTTOM_RIGHT:
+                tx = w.fb.w - tw2 - 24
+                ty = w.fb.h - th2 - 24
+            if w.toastPos == TOAST_CUSTOM:
+                tx = w.toastX
+                ty = w.toastY
+            if tx < 8:
+                tx = 8
+            if ty < 8:
+                ty = 8
+            if tx + tw2 > w.fb.w - 8:
+                tx = w.fb.w - tw2 - 8
+            if ty + th2 > w.fb.h - 8:
+                ty = w.fb.h - th2 - 8
+            var colT = st2.accent
+            if w.toastKind == 1:
+                colT = col(46, 160, 90)
+            if w.toastKind == 2:
+                colT = col(200, 60, 60)
+            fb_round_border(w.fb, tx, ty, tw2, th2, st2.radiusSm, 1, col_lighten(colT, 30), colT)
+            fb_text(w.fb, tx + st2.pad, ty + 8, w.toastMsg, col(255, 255, 255), 0)
+    if w.dialogOpen != 0:
+        var st3 = w.st
+        var dw = 420
+        if dw > w.win.width - 40:
+            dw = w.win.width - 40
+        if dw < 220:
+            dw = 220
+        var dh = 190
+        if dh > w.win.height - 40:
+            dh = w.win.height - 40
+        if dh < 150:
+            dh = 150
+        var dx = (w.win.width - dw) / 2
+        var dy = (w.win.height - dh) / 2
+        fb_fill(w.fb, 0, 0, w.fb.w, w.fb.h, argb(140, 0, 0, 0))
+        fb_round_border(w.fb, dx, dy, dw, dh, 12, 1, st3.border, st3.surfaceHover)
+        fb_text(w.fb, dx + 20, dy + 18, w.dialogTitle, st3.text, 1)
+        fb_text(w.fb, dx + 20, dy + 52, w.dialogMsg, st3.muted, 0)
+        var bx = dx + dw - 120
+        var by = dy + dh - 52
+        fb_round(w.fb, bx, by, 96, 34, 8, st3.accent)
+        fb_text_in(w.fb, bx, by, 96, 34, "OK", col(255, 255, 255), 0, 1)
+    return
 // ui_frame processes input, paints the widget tree into the back buffer and
 // presents it. Tests call it directly on an offscreen window.
 dfn ui_frame(w: Window) -> Unit:
@@ -3063,6 +3865,8 @@ dfn ui_run(w: Window) -> Int:
 // ui_run_timed runs the message loop; ms = 0 means until the window closes.
 // It is the only place that touches the OS loop - the front script does not.
 dfn ui_has_anim(w: Window) -> Int:
+    if len(w.toastMsg) > 0:
+        return 1
     var i = 0
     while i < len(w.widgets):
         var g = w.widgets[i]

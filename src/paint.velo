@@ -776,6 +776,140 @@ dfn fb_font_h(fb: Fb) -> Int:
 
 // --- presenting ---
 
+// col_mixf interpolates two ARGB colors at num/den (0..den).
+dfn col_mixf(a: Int, b: Int, num: Int, den: Int) -> Int:
+    if den <= 0 or num <= 0:
+        return a
+    if num >= den:
+        return b
+    var inv = den - num
+    var aa = (col_a(a) * inv + col_a(b) * num) / den
+    var rr = (col_r(a) * inv + col_r(b) * num) / den
+    var gg = (col_g(a) * inv + col_g(b) * num) / den
+    var bb = (col_b(a) * inv + col_b(b) * num) / den
+    return argb(aa, rr, gg, bb)
+
+// col_hsv builds an ARGB color from hue 0..359, saturation 0..100, value 0..100.
+dfn col_hsv(h: Int, s: Int, v: Int) -> Int:
+    var hh = h % 360
+    if hh < 0:
+        hh = hh + 360
+    if s < 0:
+        s = 0
+    if s > 100:
+        s = 100
+    if v < 0:
+        v = 0
+    if v > 100:
+        v = 100
+    var vv = v * 255 / 100
+    var ss = s * 255 / 100
+    if ss == 0:
+        return argb(255, vv, vv, vv)
+    var sector = hh / 60
+    var f = hh % 60
+    var p = vv * (255 - ss) / 255
+    var q = vv * (255 - (ss * f / 60)) / 255
+    var t = vv * (255 - (ss * (60 - f) / 60)) / 255
+    if sector == 0:
+        return argb(255, vv, t, p)
+    if sector == 1:
+        return argb(255, q, vv, p)
+    if sector == 2:
+        return argb(255, p, vv, t)
+    if sector == 3:
+        return argb(255, p, q, vv)
+    if sector == 4:
+        return argb(255, t, p, vv)
+    return argb(255, vv, p, q)
+
+dfn grad_color_at(colors: [Int], t: Int, tmax: Int) -> Int:
+    if len(colors) == 0:
+        return 0
+    if len(colors) == 1:
+        return colors[0]
+    if tmax <= 0:
+        return colors[0]
+    var segs = len(colors) - 1
+    var pos = t * segs
+    var idx = pos / tmax
+    if idx >= segs:
+        idx = segs - 1
+    var rem = pos - idx * tmax
+    return col_mixf(colors[idx], colors[idx + 1], rem, tmax)
+
+// fb_round_grad fills a rounded rectangle with a smooth multi-stop gradient.
+// dir: 0 horizontal, 1 vertical, 2 diagonal.
+dfn fb_round_grad(fb: Fb, x: Int, y: Int, w: Int, h: Int, r: Int, colors: [Int], dir: Int) -> Unit:
+    if w <= 0 or h <= 0 or len(colors) == 0:
+        return
+    if r > w / 2:
+        r = w / 2
+    if r > h / 2:
+        r = h / 2
+    var x0 = x
+    var y0 = y
+    var x1 = x + w
+    var y1 = y + h
+    if x0 < fb.clipX:
+        x0 = fb.clipX
+    if y0 < fb.clipY:
+        y0 = fb.clipY
+    if x1 > fb.clipX2:
+        x1 = fb.clipX2
+    if y1 > fb.clipY2:
+        y1 = fb.clipY2
+    if x1 <= x0 or y1 <= y0:
+        return
+    var tmax = w - 1
+    if dir == 1:
+        tmax = h - 1
+    if dir == 2:
+        tmax = w + h - 2
+    if tmax < 1:
+        tmax = 1
+    var yy = y0
+    while yy < y1:
+        var xx = x0
+        while xx < x1:
+            var full = false
+            if r <= 0:
+                full = true
+            else:
+                if (xx >= x + r and xx < x + w - r) or (yy >= y + r and yy < y + h - r):
+                    full = true
+            var t = xx - x
+            if dir == 1:
+                t = yy - y
+            if dir == 2:
+                t = (xx - x) + (yy - y)
+            var c = grad_color_at(colors, t, tmax)
+            if full:
+                fb_blend(fb, xx, yy, c, 255)
+            else:
+                var px = float(xx) + 0.5
+                var py = float(yy) + 0.5
+                var cx = px
+                if cx < float(x + r):
+                    cx = float(x + r)
+                if cx > float(x + w - r):
+                    cx = float(x + w - r)
+                var cy = py
+                if cy < float(y + r):
+                    cy = float(y + r)
+                if cy > float(y + h - r):
+                    cy = float(y + h - r)
+                var dx = px - cx
+                var dy = py - cy
+                var d = @sqrt(dx * dx + dy * dy) - float(r)
+                var cov = 0.5 - d
+                if cov > 1.0:
+                    cov = 1.0
+                if cov > 0.0:
+                    fb_blend(fb, xx, yy, c, int(cov * 255.0 + 0.5))
+            xx = xx + 1
+        yy = yy + 1
+    return
 // fb_present blits the composed frame into the window and validates it.
 dfn fb_present(win: Win, fb: Fb) -> Unit:
     if win.hwnd == 0:

@@ -1,133 +1,152 @@
 [GUI-APP]
-// Interactive showcase: click around, type, drag the slider, open the
-// dropdown. Close with Esc or the window's X.
-//
-// [GUI-APP] on the first line asks the linker for the Windows GUI subsystem,
-// so a built exe opens no console window. For debugging, remove that line:
-// the program then gets a console and print/println show up.
-//
-//   velocode run tests/gui_showcase.velo
-//
-// or build a standalone exe:
-//
-//   velocode build tests/gui_showcase.velo -o build/gui_showcase.exe
+// Velocode Studio showcase: application chrome, widgets, gradients, overlays,
+// responsive panels, and clean string-named actions.
 import "pkg:gui" as gui
 import "pkg:gui"
 
-// Callback state lives in a heap cell handed to the window as the user
-// pointer (Velo has no closures to capture it).
-var clicks = gui.state_new(0)
+let clicks = gui.state_new(0)
 
-dfn on_click(id: Int, user: Ptr) -> Unit:
-    gui.state_add(user, 1)
+dfn primary_action(w: Window, id: Int) -> Unit:
+    gui.state_add(w.user, 1)
+    gui.toast_ok(w, "Primary action clicked")
     return
 
-var w = gui.window("Velocode UI Showcase", 880, 890)
+dfn gradient_action(w: Window, id: Int) -> Unit:
+    gui.state_add(w.user, 1)
+    gui.toast(w, "Gradient button clicked")
+    return
+
+dfn nav_action(w: Window, id: Int) -> Unit:
+    gui.toast(w, "Navigation selected")
+    return
+
+let w = gui.window("Velocode Studio", 1180, 840)
 gui.theme(w, "dark")
 gui.user(w, clicks)
 
-// --- left: every widget, laid out by a panel body ---
-// The right cards stretch with the window; the form on the left keeps its
-// natural size (a resized window clips it at the edge rather than squashing
-// the widgets).
-var left = gui.panel_box(w, "Controls", 16, 16, 420, 648)
-gui.label_in(w, left, "Velocode UI - native Win32/GDI, pure Velo")
-gui.input_in(w, left, "Type here", 360)
-var cm = 0
-cm = gui.button_in(w, left, "Click me", on_click)
-gui.tooltip(w, cm, "Counts every click")
-gui.put(w, left, gui.label_int(w, "Clicks: ", left.x, left.y, clicks))
-gui.check_in(w, left, "Enable updates", gui.cb_none())
-gui.radio_in(w, left, "Fast", 1, gui.cb_none())
-gui.radio_in(w, left, "Accurate", 1, gui.cb_none())
-gui.radio_in(w, left, "Balanced", 1, gui.cb_none())
-gui.dropdown_in(w, left, ["Compact", "Comfortable", "Spacious"], 360, gui.cb_none())
-gui.slider_in(w, left, 360, 40, gui.cb_none())
-// a spinner and a progress bar side by side, centered in a flex row so the
-// dots sit on the bar's line instead of hanging below it
-var rbox = gui.box_in(w, left, 324, 30, 1, 10)
-gui.box_align(w, rbox, AL_CENTER)
-var rl = gui.box_body(w, rbox)
-gui.put(w, rl, gui.spinner(w, rl.x, rl.y, 20))
-gui.put(w, rl, gui.progress(w, rl.x, rl.y, 280, 65))
-gui.textarea_in(w, left, "A text area:\nlong lines wrap,\nEnter adds a line.", 360, 96)
+// --- application chrome ----------------------------------------------------
+let side = gui.sidebar(w, ["Overview", "Controls", "Components", "Colors"], 0, 0, 220, 840, 0)
+gui.anchor(w, side, AN_FIXED, AN_STRETCH)
+gui.name(w, side, "nav")
+gui.bind(w, "nav", nav_action)
 
-// tabs: each page is a box, only the active page's widgets are shown
-var tabs = gui.tabs_in(w, left, ["General", "Advanced"], 360, 130, gui.cb_none())
-var tp0 = gui.tabs_page(w, tabs, 0)
-var tb0 = gui.box_body(w, tp0)
-gui.check_in(w, tb0, "Remember settings", gui.cb_none())
-gui.button_in(w, tb0, "Apply", on_click)
-var tp1 = gui.tabs_page(w, tabs, 1)
-var tb1 = gui.box_body(w, tp1)
-gui.label_in(w, tb1, "Second page")
-gui.slider_in(w, tb1, 320, 30, gui.cb_none())
+let top = gui.topbar(w, "Velocode Studio", 220, 0, 960, 52)
+gui.bg_linear(w, top, col_css("#1e3a8a"), col_css("#7c3aed"), 0)
+gui.anchor(w, top, AN_STRETCH, AN_FIXED)
 
-// --- right top: a list ---
-var items = gui.panel_box(w, "Items", 452, 16, 412, 300)
-gui.anchor(w, items.parent, AN_STRETCH, AN_FIXED)
-var lst = gui.list_in(w, items, ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"], 380, 100)
-gui.anchor(w, lst, AN_STRETCH, AN_FIXED)
-// multi-select: Ctrl+click toggles, Shift+click extends, Space toggles
-gui.label_in(w, items, "Multi-select:")
-var mlist = gui.multilist_in(w, items, ["one", "two", "three", "four", "five"], 380, 108, gui.cb_none())
-gui.anchor(w, mlist, AN_STRETCH, AN_FIXED)
+let bottom = gui.bottombar(w, "Ready  ·  native Velo  ·  zero runtime dependencies", 220, 808, 960, 32)
+gui.anchor(w, bottom, AN_STRETCH, AN_END)
 
-// --- right bottom: clipping + styling in action ---
-var live = gui.panel_box(w, "Nested clipping", 452, 332, 412, 330)
-gui.anchor(w, live.parent, AN_STRETCH, AN_FIXED)
-gui.label_in(w, live, "The inner card clips its child:")
-var inner = gui.panel_box_in(w, live, "Inner card", 160, 90)
-gui.button_in(w, inner, "Wide button that overhangs", on_click)
-gui.spacer(live, 8)
+// --- controls --------------------------------------------------------------
+let left = gui.panel_box(w, "Controls", 236, 68, 460, 360)
+gui.anchor(w, left.parent, AN_FIXED, AN_STRETCH)
+gui.label_in(w, left, "Text input")
+gui.input_in(w, left, "Type here...", 420)
+gui.label_in(w, left, "Multi-line editor")
+gui.textarea_in(w, left, "Wrapped lines and keyboard editing\nEnter adds a new line.\nCtrl+A / C / X / V work too.", 420, 66)
 
-// styling: width, height, radius, position and colors per widget.
-// A styled widget is placed with gui.put after the setters, so the layout
-// advances by its final size.
-var pill = gui.label(w, "STYLED", live.x, live.y)
-gui.size(w, pill, 92, 28)
-gui.bg(w, pill, col_css("#5b8cff"))
-gui.fg(w, pill, col_css("#ffffff"))
-gui.radius(w, pill, 14)
-gui.put(w, live, pill)
+let row = gui.row(left.x, left.y, 8)
+let primaryBtn = gui.put(w, row, gui.button(w, "Primary", row.x, row.y, gui.cb_none()))
+gui.name(w, primaryBtn, "primary")
+gui.bind(w, "primary", primary_action)
+let gradBtn = gui.put(w, row, gui.button(w, "Gradient", row.x, row.y, gui.cb_none()))
+gui.name(w, gradBtn, "gradient")
+gui.bind(w, "gradient", gradient_action)
+gui.bg_linear(w, gradBtn, col_css("#5b8cff"), col_css("#8b5cf6"), 0)
+gui.radius(w, gradBtn, 10)
+gui.tooltip(w, gradBtn, "Gradient button with a Window callback")
+gui.put(w, row, gui.button(w, "Disabled", row.x, row.y, gui.cb_none()))
+gui.spacer(left, 42)
 
-// a Look is a reusable style: set it once, apply it to any widget.
-// Colors take CSS hex strings, and opacity fades fill, border and text.
-var look = look_new()
-look.w = 190
-look.h = 40
-look.radius = 20
-look.bg = col_css("#9b59b6")
-look.fg = col_css("#ffffff")
-look.opa = 70
-var lookBtn = gui.button(w, "Look class", live.x, live.y, gui.cb_none())
-gui.look(w, lookBtn, look)
-gui.put(w, live, lookBtn)
+let checks = gui.row(left.x, left.y, 12)
+let chk = gui.put(w, checks, gui.checkbox(w, "Updates", checks.x, checks.y, gui.cb_none()))
+gui.name(w, chk, "updates")
+gui.toast_when(w, "updates", "Updates toggled")
+let r1 = gui.put(w, checks, gui.radio(w, "Fast", checks.x, checks.y, 1, gui.cb_none()))
+gui.name(w, r1, "fast")
+gui.toast_when(w, "fast", "Mode: Fast")
+let r2 = gui.put(w, checks, gui.radio(w, "Accurate", checks.x, checks.y, 1, gui.cb_none()))
+gui.name(w, r2, "accurate")
+gui.toast_when(w, "accurate", "Mode: Accurate")
+gui.spacer(left, 34)
 
-// a flex row: the second button grows to fill whatever width the row has,
-// so resizing the window widens it live
-var fbx = gui.box_in(w, live, 380, 40, 1, 8)
-gui.fill(w, fbx)
-var fbl = gui.box_body(w, fbx)
-gui.put(w, fbl, gui.button(w, "A", fbl.x, fbl.y, gui.cb_none()))
-gui.put_grow(w, fbl, gui.button(w, "Grows with the window", fbl.x, fbl.y, gui.cb_none()), 1)
+let row2 = gui.row(left.x, left.y, 10)
+gui.put(w, row2, gui.dropdown(w, ["Compact", "Comfortable", "Spacious"], row2.x, row2.y, 190, gui.cb_none()))
+gui.put(w, row2, gui.slider(w, row2.x, row2.y, 210, 55, gui.cb_none()))
+gui.spacer(left, 38)
 
-gui.label_in(w, live, "Esc or the X closes the window.")
+let counter = gui.label_int(w, "Clicks: ", left.x, left.y, clicks)
+gui.name(w, counter, "clicks")
+gui.put(w, left, counter)
 
-// --- bottom: the five progress bar styles ---
-var prog = gui.panel_box(w, "Progress styles", 16, 680, 848, 190)
-gui.anchor(w, prog.parent, AN_STRETCH, AN_STRETCH)
-var pg1 = gui.column(prog.x, prog.y, 10)
-gui.put(w, pg1, gui.progress_steps(w, pg1.x, pg1.y, 380, ["Checkout", "Shipping", "Payment", "Confirm"], 1))
-gui.put(w, pg1, gui.progress_label(w, gui.progress(w, pg1.x, pg1.y, 380, 50), "Your Progress..."))
-var indet = gui.progress_indeterminate(w, pg1.x, pg1.y, 380)
-gui.progress_label(w, indet, "Your Progress...")
-gui.put(w, pg1, indet)
-var pg2 = gui.column(prog.x + 420, prog.y, 10)
-gui.put(w, pg2, gui.progress_milestones(w, pg2.x, pg2.y, 380, ["Customer", "Shipping", "Payment", "Confirm", "Success"], 2))
-gui.put(w, pg2, gui.progress_time(w, pg2.x, pg2.y, 380, 50, "Updating...", "30 sec left"))
+// --- right: tabs + table ---------------------------------------------------
+let right = gui.panel_box(w, "Components", 712, 68, 452, 360)
+gui.anchor(w, right.parent, AN_STRETCH, AN_STRETCH)
+let tabs = gui.tabs_in(w, right, ["List", "Multi-select", "Color"], 416, 206, gui.cb_none())
+let tp0 = gui.tabs_page(w, tabs, 0)
+let tb0 = gui.box_body(w, tp0)
+gui.list_in(w, tb0, ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"], 416, 108)
+let tp1 = gui.tabs_page(w, tabs, 1)
+let tb1 = gui.box_body(w, tp1)
+gui.multilist_in(w, tb1, ["One", "Two", "Three", "Four", "Five"], 416, 108, gui.cb_none())
+let tp2 = gui.tabs_page(w, tabs, 2)
+let tb2 = gui.box_body(w, tp2)
+let c1 = gui.color_in(w, tb2, 416, 30, col(255, 100, 80))
+gui.color_style(w, c1, COLOR_SWATCH)
+let c2 = gui.color_in(w, tb2, 416, 30, col(76, 180, 255))
+gui.color_style(w, c2, COLOR_HUE)
+let c3 = gui.color_in(w, tb2, 416, 30, col(70, 210, 150))
+gui.color_style(w, c3, COLOR_RGB)
+gui.table_in(w, right, ["Feature", "Status"], [["Widgets", "ready"], ["Gradients", "ready"], ["Overlays", "ready"]], 416, 76)
 
+// --- bottom: gradients and progress ---------------------------------------
+let bottomPanel = gui.panel_box(w, "Gradients & Progress", 236, 444, 928, 348)
+gui.anchor(w, bottomPanel.parent, AN_STRETCH, AN_STRETCH)
+let bbox = gui.box_in(w, bottomPanel, 896, 300, 0, 8)
+gui.fill(w, bbox)
+let bb = gui.box_body(w, bbox)
+
+let swatches = gui.box_in(w, bb, 896, 24, 1, 10)
+gui.anchor(w, swatches, AN_STRETCH, AN_FIXED)
+let swb = gui.box_body(w, swatches)
+let colors = [
+    [col(255, 90, 90), col(255, 180, 80)],
+    [col(76, 180, 255), col(120, 90, 255)],
+    [col(70, 210, 150), col(60, 160, 240)]
+]
+var si = 0
+while si < len(colors):
+    let sw = gui.label(w, "", swb.x, swb.y)
+    gui.size(w, sw, 128, 24)
+    gui.radius(w, sw, 12)
+    gui.bg_gradient(w, sw, colors[si], 0)
+    gui.put(w, swb, sw)
+    si = si + 1
+let rainbow = gui.label(w, "", swb.x, swb.y)
+gui.size(w, rainbow, 300, 24)
+gui.radius(w, rainbow, 12)
+gui.bg_rainbow(w, rainbow, 0)
+gui.tooltip(w, rainbow, "72-stop smooth rainbow gradient")
+gui.put(w, swb, rainbow)
+
+let pr = gui.box_in(w, bb, 896, 64, 1, 14)
+gui.anchor(w, pr, AN_STRETCH, AN_FIXED)
+let prb = gui.box_body(w, pr)
+gui.put(w, prb, gui.progress_label(w, gui.progress(w, prb.x, prb.y, 220, 68), "Build"))
+let p2 = gui.progress_indeterminate(w, prb.x, prb.y, 220)
+gui.progress_label(w, p2, "Syncing")
+gui.put(w, prb, p2)
+gui.put(w, prb, gui.spinner(w, prb.x, prb.y, 22))
+gui.put(w, prb, gui.progress_time(w, prb.x, prb.y, 220, 42, "Update", "about 30 sec left"))
+
+let steps = gui.progress_steps(w, bb.x, bb.y, 820, ["Plan", "Build", "Test", "Ship"], 2)
+gui.put(w, bb, steps)
+gui.anchor(w, steps, AN_STRETCH, AN_FIXED)
+let milestones = gui.progress_milestones(w, bb.x, bb.y, 820, ["Start", "Review", "Approve", "Deliver", "Done"], 2)
+gui.put(w, bb, milestones)
+gui.anchor(w, milestones, AN_STRETCH, AN_FIXED)
+
+gui.toast(w, "Tip: use the sidebar, tabs, and gradient button")
 gui.run(w)
-var n = 0
-n = gui.state_get(clicks)
-println("showcase closed, clicks=" + str(n))
+let total = gui.state_get(clicks)
+println("showcase closed, clicks=" + str(total))

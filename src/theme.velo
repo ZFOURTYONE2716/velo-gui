@@ -23,6 +23,11 @@ struct Style:
     rowH: Int
     fontH: Int
     fontTitleH: Int
+    success: Int
+    warning: Int
+    danger: Int
+    info: Int
+    shadow: Int
 
 // Look is a reusable set of per-widget overrides - the closest thing to a CSS
 // class. look_new() starts with every field unset (-1); set the ones you want
@@ -44,16 +49,49 @@ struct Theme:
     st: Style
 
 dfn style_dark() -> Style:
-    return Style(argb(255, 15, 17, 21), argb(255, 26, 29, 36), argb(255, 35, 40, 51), argb(255, 44, 51, 64), argb(255, 230, 232, 236), argb(255, 154, 163, 178), argb(255, 91, 140, 255), argb(255, 122, 162, 255), argb(255, 255, 255, 255), argb(255, 44, 50, 64), argb(255, 91, 140, 255), 10, 6, 14, 10, 34, 32, 14, 20)
+    return Style(argb(255, 15, 17, 21), argb(255, 26, 29, 36), argb(255, 35, 40, 51), argb(255, 44, 51, 64), argb(255, 230, 232, 236), argb(255, 154, 163, 178), argb(255, 91, 140, 255), argb(255, 122, 162, 255), argb(255, 255, 255, 255), argb(255, 44, 50, 64), argb(255, 91, 140, 255), 10, 6, 14, 10, 34, 32, 14, 20, argb(255, 46, 160, 90), argb(255, 214, 158, 46), argb(255, 200, 60, 60), argb(255, 76, 154, 255), argb(120, 0, 0, 0))
 
 dfn style_light() -> Style:
-    return Style(argb(255, 244, 246, 250), argb(255, 255, 255, 255), argb(255, 240, 243, 249), argb(255, 228, 233, 242), argb(255, 17, 21, 28), argb(255, 91, 100, 114), argb(255, 47, 107, 255), argb(255, 75, 130, 255), argb(255, 255, 255, 255), argb(255, 215, 222, 234), argb(255, 47, 107, 255), 10, 6, 14, 10, 34, 32, 14, 20)
+    return Style(argb(255, 244, 246, 250), argb(255, 255, 255, 255), argb(255, 240, 243, 249), argb(255, 228, 233, 242), argb(255, 17, 21, 28), argb(255, 91, 100, 114), argb(255, 47, 107, 255), argb(255, 75, 130, 255), argb(255, 255, 255, 255), argb(255, 215, 222, 234), argb(255, 47, 107, 255), 10, 6, 14, 10, 34, 32, 14, 20, argb(255, 46, 160, 90), argb(255, 214, 158, 46), argb(255, 200, 60, 60), argb(255, 76, 154, 255), argb(120, 0, 0, 0))
 
+
+dfn style_high_contrast() -> Style:
+    var s = style_dark()
+    s.bg = argb(255, 0, 0, 0)
+    s.surface = argb(255, 14, 14, 14)
+    s.surfaceHover = argb(255, 28, 28, 28)
+    s.surfaceDown = argb(255, 42, 42, 42)
+    s.text = argb(255, 255, 255, 255)
+    s.muted = argb(255, 222, 222, 222)
+    s.accent = argb(255, 255, 214, 0)
+    s.accentHover = argb(255, 255, 236, 120)
+    s.accentText = argb(255, 0, 0, 0)
+    s.border = argb(255, 255, 255, 255)
+    s.focus = argb(255, 0, 220, 255)
+    s.success = argb(255, 0, 230, 120)
+    s.warning = argb(255, 255, 190, 0)
+    s.danger = argb(255, 255, 70, 70)
+    s.info = argb(255, 80, 200, 255)
+    s.shadow = argb(180, 0, 0, 0)
+    return s
+
+dfn style_density(s: Style, compact: Bool) -> Style:
+    if compact:
+        s.pad = s.pad * 80 / 100
+        s.gap = s.gap * 80 / 100
+        s.btnH = s.btnH * 82 / 100
+        s.rowH = s.rowH * 84 / 100
+        s.fontH = s.fontH * 90 / 100
+        s.fontTitleH = s.fontTitleH * 90 / 100
+        s.radius = s.radius * 80 / 100
+        s.radiusSm = s.radiusSm * 80 / 100
+    return s
 // theme_table is the lookup table: add a theme by adding a row.
 dfn theme_table() -> [Theme]:
     var out = make_array(0, Theme("", style_dark()))
     push(out, Theme("dark", style_dark()))
     push(out, Theme("light", style_light()))
+    push(out, Theme("high-contrast", style_high_contrast()))
     return out
 
 dfn theme_get(name: Str) -> Style:

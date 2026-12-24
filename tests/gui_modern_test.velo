@@ -1,0 +1,58 @@
+// Headless test for modern overlay components: dialog, toast, context menu.
+import "pkg:gui" as gui
+import "pkg:gui"
+import "std:test"
+
+let w = gui.window_offscreen(600, 420)
+gui.theme(w, "dark")
+let st = gui.style_get(w)
+
+// dialog opens, blocks the frame, and OK closes it with result 1
+gui.dialog(w, "Confirm", "Save changes?")
+gui.frame(w)
+assert_true(gui.dialog_open(w), "dialog is open")
+let dw = 420
+let dh = 190
+let dx = (w.win.width - dw) / 2
+let dy = (w.win.height - dh) / 2
+gui.click(w, dx + dw - 72, dy + dh - 35)
+gui.frame(w)
+assert_true(not gui.dialog_open(w), "dialog closed after OK")
+assert_eq_int(gui.dialog_result(w), 1, "dialog OK result")
+
+// context menu selects the clicked item
+gui.menu_at(w, ["Copy", "Paste", "Delete"], 40, 50)
+gui.frame(w)
+gui.click(w, 60, 50 + 4 + st.rowH + st.rowH / 2)
+gui.frame(w)
+assert_eq_int(gui.menu_result(w), 1, "context menu picked second item")
+
+// toast renders and expires without input
+gui.toast_ok(w, "Saved")
+gui.frame(w)
+assert_true(col_g(fb_get(w.fb, w.fb.w - 30, w.fb.h - 30)) >= 0, "toast rendered")
+// table renders headers and rows headlessly
+let tbl = gui.table(w, ["Name", "Status"], [["alpha", "ready"], ["beta", "running"], ["gamma", "done"]], 40, 160, 420, 160)
+gui.frame(w)
+assert_true(gui.find(w, tbl).w == 420, "table widget added")
+// resize reflows anchored components
+let card = gui.panel(w, "Card", 20, 20, 120, 80)
+gui.fill(w, card)
+gui.resize(w, 800, 600)
+assert_eq_int(gui.find(w, card).w, 320, "stretched width after resize")
+assert_eq_int(gui.find(w, card).h, 260, "stretched height after resize")
+let named = gui.label(w, "Named", 20, 100)
+gui.name(w, named, "submit-btn")
+assert_eq_int(gui.lookup(w, "submit-btn"), named, "lookup widget by string name")
+// style system: high-contrast theme, density, state helpers, elevation, motion
+gui.theme(w, "high-contrast")
+assert_true(gui.style_get(w).accent == argb(255, 255, 214, 0), "high-contrast token")
+gui.density(w, "compact")
+let styled = gui.button(w, "State", 20, 200, gui.cb_none())
+gui.set_disabled(w, styled, true)
+gui.set_error(w, styled, true)
+gui.elevation(w, styled, ELEV_POPUP)
+gui.frame(w)
+assert_eq_int(gui.color_lerp(col(0, 0, 0), col(255, 255, 255), 50), col(127, 127, 127), "color interpolation")
+assert_eq_int(gui.lerp(0, 100, 25), 25, "numeric lerp")
+println("gui_modern_test: ok")

@@ -85,6 +85,135 @@ gui.input_in(w, card, "Type here", 280)
 gui.run(w)
 ```
 
+### Toast positions
+
+Toasts appear top-right by default. Change position with:
+
+```velo
+gui.toast_pos(w, TOAST_TOP_CENTER)   // also TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT
+gui.toast_pos(w, TOAST_BOTTOM_LEFT)
+gui.toast_top(w, "Saved")            // shortcut: top-center
+gui.toast_at(w, "Custom", 40, 120)   // exact pixel position
+```
+
+`gui.toast`, `gui.toast_ok`, and `gui.toast_error` all follow the current `toast_pos`.
+### Readable widget names (CSS-like ids)
+
+Give widgets readable string names instead of remembering numeric ids:
+
+```velo
+let btn = gui.button(w, "Save", 20, 20, gui.cb_none())
+gui.name(w, btn, "save")
+gui.bind(w, "save", on_save)
+
+let chk = gui.checkbox(w, "Enable updates", 20, 60, gui.cb_none())
+gui.name(w, chk, "enable_updates")
+gui.toast_when(w, "enable_updates", "Updates toggled")
+
+let id = gui.lookup(w, "save")          // numeric id if needed
+```
+
+Also available: `gui.toast_when_ok(w, name, msg)` and `gui.toast_when_error(w, name, msg)`.
+### Application chrome: sidebar, top bar, bottom bar
+
+```velo
+// Vertical navigation sidebar (clickable items, active highlight)
+let side = gui.sidebar(w, ["Dashboard", "Projects", "Settings"], 0, 0, 200, 600, 0)
+gui.name(w, side, "nav")
+gui.bind(w, "nav", on_nav)
+
+// Top bar with title (supports gradient too)
+let top = gui.topbar(w, "My App", 200, 0, 800, 48)
+gui.bg_linear(w, top, col_css("#1f2937"), col_css("#111827"), 0)
+gui.topbar_title(w, top, "My App - Dashboard")
+
+// Bottom status bar
+let bottom = gui.bottombar(w, "Ready", 200, 568, 800, 32)
+gui.bottombar_text(w, bottom, "Connected  ·  12 ms")
+```
+
+Also available: `sidebar_in`, `topbar_in`, `bottombar_in`, `sidebar_sel`, `sidebar_set`.
+### Design system tokens
+
+- Colors: `Style` exposes `bg`, `surface`, `surfaceHover`, `surfaceDown`,
+  `text`, `muted`, `accent`, `accentHover`, `accentText`, `border`, `focus`,
+  `success`, `warning`, `danger`, `info`, `shadow`.
+- Themes: `dark`, `light`, `high-contrast`; override accent with `gui.accent(w, color)`.
+- Density: `gui.density(w, "compact")` / `gui.density(w, "comfortable")`.
+- Spacing: `SPACE_XS/SM/MD/LG/XL/2XL/3XL` (4..48).
+- Radius: `RADIUS_SMALL/MEDIUM/LARGE/PILL`.
+- Elevation: `ELEV_PANEL/POPUP/MODAL/DROPDOWN` with `gui.elevation(w, id, level)`.
+- State: `gui.set_disabled(w, id, true)`, `gui.set_error(w, id, true)`.
+- Motion helpers: `gui.lerp(a, b, pct)`, `gui.color_lerp(a, b, pct)`,
+  `MOTION_FAST`, `MOTION_NORMAL`, `MOTION_SLOW`.
+- Effects: gradients, opacity/fade, focus ring, rounded anti-aliased rendering.
+### Color selector
+
+```velo
+let picker = gui.color_in(w, layout, 320, 48, col(255, 100, 80))
+gui.color_style(w, picker, COLOR_SWATCH)   // 8x2 preset palette (default)
+gui.color_style(w, picker, COLOR_HUE)      // smooth hue rainbow strip
+gui.color_style(w, picker, COLOR_RGB)      // three RGB channel bars
+
+let c = gui.color_value(w, picker)
+gui.color_set(w, picker, col(80, 180, 255))
+```
+
+Color selectors fire callbacks like other widgets, so `gui.bind(w, "color", on_color)` works after `gui.name(w, picker, "color")`.
+### Custom callbacks with Window context
+
+For buttons, checkboxes, radios, and other widgets you can pass a regular
+`(id: Int, user: Ptr)` callback, or bind a function that receives the window
+directly:
+
+```velo
+dfn on_save(w: Window, id: Int) -> Unit:
+    gui.toast_ok(w, "Saved")
+    return
+
+let btn = gui.button(w, "Save", 20, 20, gui.cb_none())
+gui.on_click(w, btn, on_save)
+```
+
+`gui.on_click(w, id, fn)` works with any widget that fires callbacks, so custom
+functions can open toasts, dialogs, or update state using the `Window`.
+### Modern components
+
+- **Dialog**: `gui.dialog(w, title, message)`, `gui.dialog_open(w)`, `gui.dialog_result(w)`, `gui.dialog_close(w)`
+- **Toast**: `gui.toast(w, msg)`, `gui.toast_ok(w, msg)`, `gui.toast_error(w, msg)`
+- **Context menu**: `gui.menu(w, items)`, `gui.menu_at(w, items, x, y)`, `gui.menu_result(w)`
+- **Table**: `gui.table(w, headers, rows, x, y, width, height)` or `gui.table_in(w, layout, headers, rows, width, height)`
+- **Accent color**: `gui.accent(w, color)` updates the window accent immediately.
+
+```velo
+gui.dialog(w, "Confirm", "Save changes?")
+gui.toast_ok(w, "Saved")
+gui.table_in(w, layout, ["Name", "Status"], [["Build", "pass"], ["Tests", "pass"]], 420, 120)
+```
+### Gradient backgrounds
+
+Widgets can use smooth multi-stop gradients with `bg_gradient`, `bg_linear`,
+or the built-in rainbow preset:
+
+```velo
+import "pkg:gui" as gui
+
+let card = gui.panel_box(w, "Rainbow", 16, 16, 420, 120)
+gui.bg_rainbow(w, card.parent, 0)   // 0 horizontal, 1 vertical, 2 diagonal
+
+let btn = gui.button_in(w, card, "Sunset", gui.cb_none())
+gui.bg_linear(w, btn, col_css("#ff7a18"), col_css("#af002d"), 0)
+
+// custom stops: any number of colors, linearly interpolated per pixel
+let bar = gui.label(w, "", 20, 180)
+gui.size(w, bar, 280, 32)
+gui.bg_gradient(w, bar, gradient_linear(col(0, 180, 255), col(180, 80, 255)), 1)
+```
+
+Direction: `0` horizontal, `1` vertical, `2` diagonal. Use
+`gradient_rainbow(steps)` to create a reusable smooth wheel, or
+`col_hsv(hue, saturation, value)` to build custom stops.
+
 ### Clean short API
 
 Use an alias import and drop the `ui_` prefix. The classic `ui_*` names

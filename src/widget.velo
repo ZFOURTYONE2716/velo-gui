@@ -20,6 +20,11 @@ const WK_BOX = 12
 const WK_TABS = 13
 const WK_MULTILIST = 14
 const WK_SPINNER = 15
+const WK_TABLE = 16
+const WK_COLOR = 17
+const WK_SIDEBAR = 18
+const WK_TOPBAR = 19
+const WK_BOTTOMBAR = 20
 
 struct Widget:
     id: Int
@@ -30,6 +35,7 @@ struct Widget:
     w: Int
     h: Int
     cb: Ptr
+    cb2: Ptr
     hover: Int
     pressed: Int
     focus: Int
@@ -68,6 +74,18 @@ struct Widget:
     nums: [Str]
     liveText: Str
     liveKey: Int
+    grad: [Int]
+    gradDir: Int
+    headers: [Str]
+    rows: [[Str]]
+    name: Str
+    cval: Int
+    cstyle: Int
+    act: Int
+    actMsg: Str
+    dis: Int
+    err: Int
+    elev: Int
 
 // wg_null is the empty pointer without allocating anything.
 dfn wg_null() -> Ptr:
@@ -76,7 +94,7 @@ dfn wg_null() -> Ptr:
 
 dfn wg_new(id: Int, kind: Int, text: Str, x: Int, y: Int, w: Int, h: Int) -> Widget:
     var nul = wg_null()
-    return Widget(id, kind, text, x, y, w, h, nul, 0, 0, 0, "", make_array(0, ""), 0, 0, 0, 0, 1, 0, 0, 0, 0, 0 - 1, 0 - 1, 0 - 1, 0 - 1, 100, 0, 0, 0, 0, make_array(0, 0), 0 - 1, "", make_array(0, 0), 0 - 1, 0, 0, 0 - 1, "", 0 - 1, make_array(0, ""), "", 0 - 2)
+    return Widget(id, kind, text, x, y, w, h, nul, nul, 0, 0, 0, "", make_array(0, ""), 0, 0, 0, 0, 1, 0, 0, 0, 0, 0 - 1, 0 - 1, 0 - 1, 0 - 1, 100, 0, 0, 0, 0, make_array(0, 0), 0 - 1, "", make_array(0, 0), 0 - 1, 0, 0, 0 - 1, "", 0 - 1, make_array(0, ""), "", 0 - 2, make_array(0, 0), 0, make_array(0, ""), make_array(0, make_array(0, "")), "", 4284189951, 0, 0, "", 0, 0, 0)
 
 // --- per-widget style overrides ---
 // The theme is the stylesheet; rad/bg/fg/border/opa are inline styles. They
@@ -123,12 +141,14 @@ dfn wg_border(g: Widget, def: Int) -> Int:
 // wg_hit: a panel, a box and a progress bar are decoration - they never
 // swallow clicks meant for the controls drawn on top of them.
 dfn wg_hit(g: Widget, x: Int, y: Int) -> Bool:
-    if g.visible == 0 or g.kind == WK_PANEL or g.kind == WK_PROGRESS or g.kind == WK_BOX or g.kind == WK_SPINNER:
+    if g.visible == 0 or g.dis != 0 or g.kind == WK_PANEL or g.kind == WK_PROGRESS or g.kind == WK_BOX or g.kind == WK_SPINNER:
         return false
     return x >= g.x and y >= g.y and x < g.x + g.w and y < g.y + g.h
 
 dfn wg_focusable(g: Widget) -> Bool:
-    return g.kind == WK_BUTTON or g.kind == WK_INPUT or g.kind == WK_LIST or g.kind == WK_CHECKBOX or g.kind == WK_DROPDOWN or g.kind == WK_RADIO or g.kind == WK_SLIDER or g.kind == WK_TEXTAREA or g.kind == WK_TABS or g.kind == WK_MULTILIST
+    if g.dis != 0:
+        return false
+    return g.kind == WK_BUTTON or g.kind == WK_INPUT or g.kind == WK_LIST or g.kind == WK_CHECKBOX or g.kind == WK_DROPDOWN or g.kind == WK_RADIO or g.kind == WK_SLIDER or g.kind == WK_TEXTAREA or g.kind == WK_TABS or g.kind == WK_MULTILIST or g.kind == WK_COLOR or g.kind == WK_SIDEBAR
 
 // wg_picked is whether row i is in a multi-select list's selection.
 dfn wg_picked(g: Widget, i: Int) -> Bool:
