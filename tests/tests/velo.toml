@@ -1,9 +1,0 @@
-# Test project manifest: the tests consume the package through its public
-# entry (`import "pkg:gui"`) exactly as an application does.
-[package]
-name = "gui-tests"
-version = "0.1.0"
-entry = "gui_smoke.velo"
-
-[dependencies]
-gui = { path = ".." }
