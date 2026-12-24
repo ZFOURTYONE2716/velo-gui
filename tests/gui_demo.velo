@@ -1,5 +1,5 @@
 // The front API in action: only UI and styling, no Win32 plumbing.
-// Timed so it closes itself (3 s) - run it with: velocode run gui_demo.velo
+// Timed so it closes itself (3 s) - run it with: velocodex run gui_demo.velo
 import "pkg:gui" as gui
 
 // The app's state lives in a heap cell: callbacks get it as their second
@@ -18,7 +18,7 @@ gui.user(w, clicks)
 // that advances by each widget's measured height.
 gui.panel(w, "Controls", 16, 12, 336, 330)
 var col = gui.column(32, 46, 10)
-gui.label_in(w, col, "Velocode UI - pure Velo on Win32/GDI")
+gui.label_in(w, col, "Velocodex UI - pure Velo on Win32/GDI")
 var demoBtn = 0
 demoBtn = gui.button_in(w, col, "Click me", on_click)
 gui.tooltip(w, demoBtn, "Counts every click")

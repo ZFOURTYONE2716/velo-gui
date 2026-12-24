@@ -132,7 +132,7 @@ dfn shot(theme: Str, path: Str, clicks: Ptr) -> Unit:
     gui.user(w, clicks)
     gui.panel(w, "Controls", 16, 12, 320, 352)
     var col = gui.column(32, 44, 10)
-    gui.label_in(w, col, "Velocode UI")
+    gui.label_in(w, col, "Velocodex UI")
     var b = 0
     b = gui.button_in(w, col, "Click me", on_click)
     var c = gui.check_in(w, col, "Enable updates", gui.cb_none())

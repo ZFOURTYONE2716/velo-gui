@@ -1,12 +1,12 @@
 # gui
 
-A native Windows UI toolkit for Velocode, written in pure Velo. It builds
+A native Windows UI toolkit for Velocodex, written in pure Velo. It builds
 real Win32/GDI desktop applications without compiler intrinsics beyond the
 standard library: the package talks to `user32`, `gdi32`, `kernel32` and
 `dwmapi` through Velo's own bridge (`@dlopen` / `@dlsym` / `@call_ptr`), so
 no C toolchain or native wrapper is needed.
 
-![Velocode UI showcase](docs/showcase.png?v=2)
+![Velocodex UI showcase](docs/showcase.png?v=2)
 
 ## Features
 
@@ -33,7 +33,7 @@ no C toolchain or native wrapper is needed.
 
 ## Requirements
 
-- Velocode compiler with the standard library.
+- Velocodex compiler with the standard library.
 - Windows x64 (Windows 10 or later for the dark title bar; older builds keep
   the system caption).
 
@@ -45,7 +45,7 @@ no C toolchain or native wrapper is needed.
 gui = "github:ZFOURTYONE2716/velo-gui"
 ```
 
-`velocode add gui` also resolves the `gui` alias through the official package
+`velocodex add gui` also resolves the `gui` alias through the official package
 registry. Import the package without an alias:
 
 ```velo
@@ -255,7 +255,7 @@ of the entry file. The compiler then emits a Windows GUI-subsystem PE with no
 console window:
 
 ```sh
-velocode build src/main.velo -o myapp.exe
+velocodex build src/main.velo -o myapp.exe
 ```
 
 Remove `[GUI-APP]` for a debug build that keeps the console for `println`
@@ -571,7 +571,7 @@ Every test imports the package through its public entry
 package directory:
 
 ```sh
-velocode run tests/gui_layout_test.velo
+velocodex run tests/gui_layout_test.velo
 ```
 
 Headless tests cover clipping and panel nesting, layout and anchors, widget

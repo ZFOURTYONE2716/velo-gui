@@ -1,5 +1,5 @@
 [GUI-APP]
-// Velocode Studio showcase: application chrome, widgets, gradients, overlays,
+// Velocodex Studio showcase: application chrome, widgets, gradients, overlays,
 // responsive panels, and clean string-named actions.
 import "pkg:gui" as gui
 import "pkg:gui"
@@ -20,7 +20,7 @@ dfn nav_action(w: Window, id: Int) -> Unit:
     gui.toast(w, "Navigation selected")
     return
 
-let w = gui.window("Velocode Studio", 1180, 840)
+let w = gui.window("Velocodex Studio", 1180, 840)
 gui.theme(w, "dark")
 gui.user(w, clicks)
 
@@ -30,7 +30,7 @@ gui.anchor(w, side, AN_FIXED, AN_STRETCH)
 gui.name(w, side, "nav")
 gui.bind(w, "nav", nav_action)
 
-let top = gui.topbar(w, "Velocode Studio", 220, 0, 960, 52)
+let top = gui.topbar(w, "Velocodex Studio", 220, 0, 960, 52)
 gui.bg_linear(w, top, col_css("#1e3a8a"), col_css("#7c3aed"), 0)
 gui.anchor(w, top, AN_STRETCH, AN_FIXED)
 

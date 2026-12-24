@@ -33,7 +33,7 @@ dfn render(theme: Str, clicks: Ptr) -> Int:
     gui.user(w, clicks)
     gui.panel(w, "Controls", 16, 12, 488, 128)
     var col = gui.column(32, 40, 8)
-    gui.label_in(w, col, "Velocode UI")
+    gui.label_in(w, col, "Velocodex UI")
     gui.button_in(w, col, "Click me", on_click)
     gui.check_in(w, col, "Enable updates", gui.cb_none())
     var rad = gui.radio(w, "Fast", 300, 44, 1, gui.cb_none())

@@ -6,7 +6,7 @@ import "std:test"
 let w = gui.window_offscreen(700, 420)
 gui.theme(w, "dark")
 let side = gui.sidebar(w, ["Dashboard", "Projects", "Settings"], 0, 0, 180, 420, 0)
-gui.topbar(w, "Velocode Studio", 180, 0, 520, 44)
+gui.topbar(w, "Velocodex Studio", 180, 0, 520, 44)
 gui.bottombar(w, "Ready", 180, 388, 520, 32)
 gui.name(w, side, "nav")
 gui.frame(w)
