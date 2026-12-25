@@ -42,7 +42,7 @@ no C toolchain or native wrapper is needed.
 ```toml
 # your project's velo.toml
 [dependencies]
-gui = "github:ZFOURTYONE2716/velo-gui"
+gui = "github:velocodex-dev/velo-gui"
 ```
 
 `velocodex add gui` also resolves the `gui` alias through the official package
